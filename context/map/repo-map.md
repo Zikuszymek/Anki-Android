@@ -68,7 +68,7 @@ Wszystkie capability płyną do dwóch ujść: **foundations** i **engine**. Naj
 
 ## Teren
 
-Buzz: **W** (wysoki), **Ś** (średni), **N** (niski), względem pozostałych capability. Kolumny: zmiana = udział zmian i trend (historia), fixy = udział fixów i reverty (historia), tarcie = bugi, reverty, drugie podejścia, review (forge), uwaga = plany i proza (dyskusja), zasięg = blast radius i cykle (graf). Kryterium krytyczności opisuje inwentarz w `.work/scan-contract.md`.
+Buzz: **W** (wysoki), **Ś** (średni), **N** (niski), względem pozostałych capability. Kolumny: zmiana = udział zmian i trend (historia), fixy = udział fixów i reverty (historia), tarcie = bugi, reverty, drugie podejścia, review (forge), uwaga = plany i proza (dyskusja), zasięg = blast radius i cykle (graf). Krytyczność: **high**, gdy obszar tworzy, zmienia lub usuwa dane użytkownika, obsługuje konto AnkiWeb, wystawia dane innym aplikacjom albo zależy od niego cała aplikacja; **medium** dla powiadomień, widgetów, ustawień i telemetrii; **low** dla dokumentacji.
 
 | Capability | Co robi | Kryt. | Zmiana | Fixy | Tarcie | Uwaga | Zasięg | Trend | Gdzie żyje |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -136,7 +136,7 @@ Pokrycie: **unmapped 0,0%**, koszyki catch-all razem 34,2% zmian (próg 40%). Zn
 - `CollectionManager.kt` (180 zależnych) i `Collection.kt` (155) to nośne kontrakty;
 - `CrashReportService` (51, Ce = 0) to stabilny kontrakt;
 - `Prefs` (61) to rejestr z pętlą;
-- JS API to kontrakt tylko przez stringi: 59 nazw w `js-api.js` wobec 60 gałęzi w `AnkiDroidJsAPI.kt`;
+- JS API to kontrakt tylko przez stringi: 67 nazw w `js-api.js` i 68 gałęzi w `AnkiDroidJsAPI.kt`. Dodatkowa gałąź to `init`, którą `js-api.js` woła bezpośrednio w konstruktorze, więc obie strony się zgadzają; kompilator tego jednak nie pilnuje;
 - `:api`/ContentProvider: stałe `const val` nie zostawiają krawędzi, konsumenci są `unknown (external)` (`3-structure.md:246-251`).
 
 **Mechaniczne (tańsze niż ręczne kontrakty):**
@@ -150,7 +150,7 @@ Pokrycie: **unmapped 0,0%**, koszyki catch-all razem 34,2% zmian (próg 40%). Zn
 **Sprzeczności, czyli pytania:**
 - **note-types** ma krytyczność high (zmiany schematu wymuszają full sync), a w grafie jest prawie liściem (I_f 0,96). `CardTemplateEditor.kt` (1851 linii) ma niski zasięg statyczny, ale semantyka zmian jest groźna. Czy test pokrywa mapowanie ordinali? (`1-history.md:76`, `3-structure.md:106`)
 - **engine** ma największy zasięg i jest krytyczny, a zmienia się mało i niesie go jedna osoba (73%). Kto poza nią rozumie cykl życia kolekcji?
-- **integrations**: publiczny kontrakt z zewnętrznymi konsumentami, a buzz w repo jest niski. Rozbieżność 59/60 metod JS API to pytanie, nie wniosek.
+- **integrations**: publiczny kontrakt z zewnętrznymi konsumentami, a buzz w repo jest niski. Nie wiadomo, kto korzysta z JS API i ContentProvidera poza repo.
 - **sync** ma najwyższy udział fixów i jest krytyczny, ale nie ma dokumentu planistycznego, a 5 jego plików omija libanki.
 
 ## Strefy ryzyka
@@ -242,7 +242,7 @@ Wszystkie numery PR pochodzą z `4-people.md:166-185`.
 2. `AnkiDroid/src/main/java/com/ichi2/anki/AnkiDroidApp.kt` i `AnkiDroid/src/main/java/com/ichi2/anki/AnkiActivity.kt`: korzeń kompozycji i klasa bazowa. To one spinają duży SCC, więc warto je znać przed każdą zmianą przekrojową.
 3. `AnkiDroid/src/main/java/com/ichi2/anki/DeckPicker.kt` z `AnkiDroid/src/main/java/com/ichi2/anki/deckpicker/DeckPickerViewModel.kt` i `AnkiDroid/src/main/java/com/ichi2/anki/Sync.kt`: wejście do aplikacji. Tu widać, jak sync, sprawdzanie bazy i import są przyklejone do ekranu.
 4. `AnkiDroid/src/main/java/com/ichi2/anki/ui/windows/reviewer/ReviewerFragment.kt` (nowy) obok `AnkiDroid/src/main/java/com/ichi2/anki/Reviewer.kt` i `AnkiDroid/src/main/java/com/ichi2/anki/AbstractFlashcardViewer.kt` (stary): sesja nauki w dwóch wersjach. JS API to `AnkiDroid/src/main/java/com/ichi2/anki/AnkiDroidJsAPI.kt` + `AnkiDroid/src/main/assets/scripts/js-api.js`.
-5. `AnkiDroid/src/main/java/com/ichi2/anki/NoteEditorFragment.kt`: tworzenie danych. Ten plik jest osadzany w przeglądarce, reviewerze i edytorze szablonów.
+5. `AnkiDroid/src/main/java/com/ichi2/anki/NoteEditorFragment.kt`: tworzenie danych. Jako fragment osadzają go tylko `NoteEditorActivity` i panel przeglądarki na tablecie (`CardBrowser.kt:417`); sesja nauki, podgląd, ekran talii i intencje otwierają go jako osobny ekran przez `NoteEditorDestination` (poprawione po analizie L3).
 6. `AnkiDroid/src/main/java/com/ichi2/anki/browser/CardBrowserFragment.kt` + `AnkiDroid/src/main/java/com/ichi2/anki/browser/CardBrowserViewModel.kt`, potem `feature/browse/`: przeglądarka i to, dokąd zmierza modularyzacja.
 7. `anki-common/src/main/kotlin/com/ichi2/anki/startup/StartupGuards.kt` + `AnkiDroid/src/main/java/com/ichi2/anki/multiprofile/ProfileManager.kt` + `docs/multiprofile/README.md`: storage i profile, od których zależy reszta.
 8. `AnkiDroid/src/main/java/com/ichi2/anki/settings/Prefs.kt`: rejestr ustawień z pętlą do `AnkiDroidApp`. Przez niego przechodzi współpraca review ↔ settings.
@@ -288,7 +288,7 @@ Wszystkie numery PR pochodzą z `4-people.md:166-185`.
 - **Warte osobnego dochodzenia:**
   1. wydzielenie sync, sprawdzania bazy i importu z `DeckPicker` (funkcje rozszerzające, 8 pętli);
   2. 23 pliki z bezpośrednim `net.ankiweb.rsdroid.Backend`: czy fasada libanki ma być jedyną drogą;
-  3. kontrakt JS API (59 nazw vs 60 gałęzi, kontrakt tylko przez stringi) i jego zewnętrzni konsumenci;
+  3. kontrakt JS API (kontrakt tylko przez stringi, bez testu zgodności nazw) i jego zewnętrzni konsumenci;
   4. plan wygaszenia starego `Reviewer` wobec nowego study screena;
   5. stan image occlusion po revercie i bugi #19678/#19679;
   6. bezpieczeństwo zmian schematu w `CardTemplateEditor` (krytyczny liść grafu).

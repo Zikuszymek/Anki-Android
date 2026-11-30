@@ -3,9 +3,8 @@ title: "Anti-Corruption Layer: ocena odpowiedzi (rating) nad backendem Anki"
 created: 2026-11-30
 type: refactor-plan
 artifact: anti-corruption-layer
-repo_root: /Users/mateuszgrezel/AndroidStudioProjects/Anki-Android
+repo_root: .
 head: c3ffc7cc79
-dirty: "tylko context/domain/ (wyniki 01 i 03, niezacommitowane)"
 library: "io.github.david-allison:anki-backend-android / anki-backend-core 0.1.77-anki26.09.4 (gradle/libs.versions.toml:78, :197-199); pakiety anki.* (protobuf) i net.ankiweb.rsdroid"
 path_alias: "app/ = AnkiDroid/src/main/java/com/ichi2/anki/ · lib/ = libanki/src/main/java/com/ichi2/anki/libanki/ · ac/ = anki-common/src/main/kotlin/com/ichi2/anki/ · browse/ = feature/browse/src/main/java/com/ichi2/anki/ · api/ = api/src/main/java/com/ichi2/anki/ · gen/ = anki-backend-core-0.1.77-anki26.09.4-sources.jar!/"
 evidence: context/domain/evidence/4-acl-dependency-inventory.md
@@ -21,9 +20,11 @@ Plan refaktoru. Kod produkcyjny nie jest zmieniany. Oznaczenia: **[E]** fakt spr
 
 Najgorzej przeciekającą zależnością jest **backend Anki** (`anki-backend-android`, pakiety `anki.*` i `net.ankiweb.rsdroid`). Znają go 135 pliki produkcyjne w 5 modułach i 115 plików testowych [E]. Całego backendu nie da się schować w jednym kroku: `libanki` celowo go odzwierciedla, a 1:1 z `pylib` to deklarowany cel. Dlatego plan dzieli przeciek na kanały i wybiera najgorszy: **ocenę odpowiedzi** (`anki.scheduler.CardAnswer.Rating`).
 
-Ta jedna czteroelementowa wartość domenowa ma dziś 10 reprezentacji i 4 różne polityki dla wartości `UNRECOGNIZED`, której domena w ogóle nie zna. Mapowanie liczb robione jest ręcznie (`ease.value - 1`) w publicznym API. Ocena przechodzi przez 5 warstw: libanki, ViewModel, widoki (View i Compose), dialog oraz dwa publiczne kontrakty (AnkiDroid API i JS API). Ostatnia wymiana typu oceny (ankidroid/Anki-Android#18968) dotknęła 24 pliki.
+Ta jedna czteroelementowa wartość domenowa ma dziś 10 reprezentacji i 4 różne polityki dla wartości `UNRECOGNIZED`, której domena w ogóle nie zna. Mapowanie liczb robione jest ręcznie (`ease.value - 1`) w publicznym API. Import typu siedzi w 2 modułach Gradle: 11 plików w `:AnkiDroid` i 2 w `:libanki`. Ocena przechodzi przez 5 warstw: libanki, ViewModel, widoki (View i Compose), dialog oraz kod integracji dwóch publicznych kontraktów (ContentProvider dla AnkiDroid API i JS API). Same kontrakty (`:api`, `js-api.js`) typu z backendu nie znają (sekcja 3.6). Ostatnia wymiana typu oceny (ankidroid/Anki-Android#18968) dotknęła 24 pliki.
 
 Projekt: value object `Rating` w `:anki-common` (bez importu z backendu), wąski port `CardAnswering` (5 operacji) i adapter `BackendCardAnswering`, który jako jedyny poza `libanki` importuje `anki.scheduler.CardAnswer`. Po refaktorze `grep` po tym prefiksie w `:AnkiDroid`, `:anki-common`, `:feature:browse` i `:widgets` zwraca tylko plik adaptera. Dziś zwraca 11 plików.
+
+To pierwszy krok, nie pełna izolacja. 5 z tych 11 plików importuje też inne typy backendu, więc po refaktorze backend dalej zna około 79 z dzisiejszych 85 plików produkcyjnych `:AnkiDroid`. Port nadal używa typów `libanki` (`Collection`, `Card`, `CurrentQueueState`), a `CurrentQueueState.states` to protobuf (sekcja 4.4).
 
 ## 0. Kontekst (krok 0)
 
@@ -84,7 +85,7 @@ Osie: **(a)** zasięg (warstwy, pliki), **(b)** ryzyko i koszt wymiany lub zmian
 
 | id | (a) zasięg | (b) ryzyko / koszt | (c) intencja vs kod | suma | uzasadnienie |
 |---|---|---|---|---|---|
-| **K1.1 rating** | 3: 5 warstw + 2 kontrakty publiczne | 3: ostatnia wymiana typu = 24 pliki (#18968); ręczny offset w API; 4 polityki dla `UNRECOGNIZED` | 3: termin Core ze słownika ma typ protobufu; `libanki` miał „owijać” backend | **9** | najsilniejszy sygnał zduplikowanej rekonstrukcji (10 reprezentacji, test pilnujący ręcznej synchronizacji enumów); rdzeń domeny |
+| **K1.1 rating** | 3: 5 warstw (w tym kod integracji dwóch kontraktów publicznych), 2 moduły | 3: ostatnia wymiana typu = 24 pliki (#18968); ręczny offset w API; 4 polityki dla `UNRECOGNIZED` | 3: termin Core ze słownika ma typ protobufu; `libanki` miał „owijać” backend | **9** | najsilniejszy sygnał zduplikowanej rekonstrukcji (10 reprezentacji, test pilnujący ręcznej synchronizacji enumów); rdzeń domeny |
 | K1.4 błędy | 3: 4 moduły, 26 plików | 3: dopasowanie po tekście komunikatu psuje się po cichu przy zmianie brzmienia | 2 | 8 | **#2, następny kanał**. Obsługa jest częściowo scentralizowana (`ac/CoroutineHelpers.kt:184-210`), a mini-ACL już istnieje (`SearchString.kt:44`) |
 | K1.3 OpChanges | 3: 39 plików | 2: płytkie odczyty flag; dystrybucję robi `ChangeManager` | 1 | 6 | upstream `aqt` też używa `OpChanges` w GUI; koszt konformizmu akceptowany |
 | K1.2 SearchNode | 2 | 2 | 1 | 5 | częściowo zamknięte w `browse/browser/search/` |

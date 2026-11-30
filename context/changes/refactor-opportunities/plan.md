@@ -21,6 +21,7 @@ Stan na `72bb646394`. Kod produktu jest identyczny z `694a1ffaef`.
     - wyjątek z `addNote` nie trafia do `runCatching` (P-01, crash [I]).
   - **Dialog braku clozy.** Przycisk „Save” (`NEF:505-515`) woła `saveNoteWithProgress()` (`NEF:1309`) przez gołe `lifecycleScope.launch`, bez guardu i bez granicy błędu (P-02).
   - **Panel przeglądarki.** Dialog „zapisać zmiany?” (`A/CardBrowser.kt:393-413`) woła `fragment?.saveNote()` bezpośrednio, z pominięciem `saveNoteJob` (P-11).
+  - **Strona image occlusion.** Save na stronie IO (`A/pages/ImageOcclusion.kt:80-84` → `A/pages/PostRequestHandler.kt:227-245`) ma własną ścieżkę bez guardu po stronie Kotlina. To piąte wejście; plan go nie zmienia (patrz What We're NOT Doing).
 - **Zakres korutyn.** `saveNoteJob` i `addNoteJob` biegną na `lifecycleScope` fragmentu (`Fragment.launchCatchingTask` używa `lifecycle.coroutineScope`). Przeniesienie dodania do `saveNote()` nie zmienia więc zakresu ani anulowania.
 - **Utrata edycji po nieudanym zapisie (tryb edycji)** [E w kodzie, I w runtime]:
   - `editorNote` to ten sam obiekt co zbuforowana notatka `currentEditedCard` (`NEF:698`, `:1384`, `libanki/.../Card.kt:218-224`), a `Note.values()` zwraca tę samą listę co `fields` (`libanki/.../Note.kt:154`).
@@ -95,7 +96,7 @@ Kolejność daje każdej fazie strażnika z faz poprzednich:
 4. Bugfix wycofania `editorNote`. Bez niego „zostaje po błędzie” chroniłoby tylko raz.
 5. Na końcu przeglądarka, która korzysta z wyniku zapisu i wycofania z fazy 4.
 
-Każda faza to jeden commit (Conventional Commits, np. `test(note-editor): …`, `fix(note-editor): …`, `refactor(note-editor): …`) na gałęzi kursu w forku. Historia jest liniowa, bez merge commitów. Fazy bugfix (2 i 4) zaczynają się od testu regresji, który pada z właściwego powodu; implementer potwierdza ten powód przed poprawką i zapisuje go w opisie commita.
+Każda faza to jeden commit (Conventional Commits, np. `test(note-editor): …`, `fix(note-editor): …`, `refactor(note-editor): …`) na gałęzi kursu w forku. Historia jest liniowa, bez merge commitów. Fazy bugfix (2 i 4) zaczynają się od testu regresji, który pada z właściwego powodu; implementer potwierdza ten powód przed poprawką i zapisuje go w opisie commita. Crash P-01, revert w panelu i utrata edycji po błędzie to dziś wnioski z kodu [I]. Jeśli test z fazy 2, 4 albo 5 nie pada z oczekiwanego powodu, zatrzymujemy fazę i wracamy do planu.
 
 ## Critical Implementation Details
 
@@ -469,7 +470,7 @@ Nie dotyczy. Formaty utrwalone i IPC (inty `NoteEditorCaller`, extras, kody wyni
 - Analiza źródłowa: `context/changes/note-save-flow/research.md` (TD-1, TD-2, TD-3, TD-11, §7)
 - Harness wyścigów: `AnkiDroid/src/test/java/com/ichi2/anki/noteeditor/NoteEditorRepeatedSaveTest.kt:51-59`
 - Wzorzec testu ścieżki błędu: `AnkiDroid/src/test/java/com/ichi2/anki/StudyOptionsCorruptionRecoveryRegressionTest.kt:82-97`
-- Wymuszenie błędu kolekcji: `AnkiDroid/src/test/java/com/ichi2/anki/dialogs/EmptyCardsViewModelTest.kt:20-26`, `anki-common/src/main/kotlin/com/ichi2/anki/CollectionManager.kt:542`
+- Wymuszenie błędu kolekcji: `CollectionManager.setColForTests` (`anki-common/src/main/kotlin/com/ichi2/anki/CollectionManager.kt:542`) ze `spyk(col)`. `AnkiDroid/src/test/java/com/ichi2/anki/dialogs/EmptyCardsViewModelTest.kt:20-26` to tylko precedens dla `setColForTests`, bo używa `mockk`, a nie `spyk` (patrz Key Discoveries).
 - Typowany wynik zapisu: `AnkiDroid/src/main/java/com/ichi2/anki/instantnoteeditor/InstantEditorViewModel.kt:148-166`
 - Upstream: #17375 (podwójne dodanie), #16432 (`626fb02e92`, przypadkowy `launch`), #23074 (luki zaakceptowane jako legacy), #23219 (zapis w split view cofa zmiany, związek [I])
 
@@ -538,8 +539,8 @@ Nie dotyczy. Formaty utrwalone i IPC (inty `NoteEditorCaller`, extras, kody wyni
 
 #### Automated
 
-- [ ] 5.1 Wszystkie 4 przypadki CardBrowserPaneSaveTest padają przed zmianą z opisanego powodu
-- [ ] 5.2 Po zmianie wszystkie 4 przypadki przechodzą
+- [ ] 5.1 Przypadki 1–4 CardBrowserPaneSaveTest padają przed zmianą z opisanego powodu albo są przeniesione do weryfikacji ręcznej decyzją spike'u z fazy 3
+- [ ] 5.2 Po zmianie przypadki 1–4 przechodzą
 - [ ] 5.9 Przypadek 5: po dwóch wyborach w trakcie zapisu panel pokazuje ostatni wiersz
 - [ ] 5.3 Strażnicy z faz 1–4 przechodzą bez zmian w treści
 - [ ] 5.4 Pełne testy jednostkowe :AnkiDroid przechodzą

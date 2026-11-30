@@ -34,7 +34,7 @@
 | docs (kubeł) | 56 | 0,5% | 49 | 1,4% | 0 |
 | **unmapped** | **0** | **0,0%** | 0 | 0,0% | – |
 
-- **Udział agentów:** 0 commitów autorstwa agenta. Tylko **2 z 3494 (0,06%)** ludzkich commitów ma trailer `Co-authored-by: Cursor` (`b4a63d6996` build(lint), `c9e21898d7` test Robolectric). Obu nie wykluczono, bo to aktywność ludzi.
+- **Udział agentów:** 0 commitów autorstwa agenta. Tylko **2 z 3494 (0,06%)** ludzkich commitów ma trailer `Co-authored-by: Cursor` (`b4a63d6996` build(lint), `c9e21898d7` test Robolectric). Obu nie wykluczono, bo to aktywność ludzi. Ta liczba dotyczy tylko `Co-authored-by`. Trailer `Assisted-by`, którego wymaga `AI_POLICY.md`, ma 59% liczonych commitów, a w 2026Q4 91% (`4-people.md:142-143`). Kolumna „commity z trailerem agenta” w tabeli wyżej też liczy tylko `Co-authored-by`.
 - **Kubły catch-all:** foundations, platform i docs to razem 34,3% zmian.
 - **Rdzeń produktu:** review, card-browser, note-editor i deck-picker dają razem 31,2% zmian i są najaktywniejszymi capability biznesowymi.
 

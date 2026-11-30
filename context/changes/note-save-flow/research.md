@@ -7,8 +7,8 @@ repository: Zikuszymek/Anki-Android (fork ankidroid/Anki-Android)
 topic: "Przepływ zapisu notatki w edytorze: NoteEditorFragment.saveNote() → CollectionManager → libanki Collection.addNote/updateNote → granica backendu Rust"
 tags: [research, codebase, note-editor, engine, libanki, review, card-browser, save-flow]
 status: complete
-last_updated: 2026-11-29
-last_updated_by: Claude Opus 5.5 (claude-opus-5-5) via /10x-research
+last_updated: 2026-11-30
+last_updated_by: Claude Opus 5.5 (claude-opus-5-5) via /10x-research; poprawki po przeglądzie 2026-11-30
 last_updated_note: "Weryfikacja twierdzeń strukturalnych przez ast-grep 0.51.3 (sekcja 10). Korekty: martwy subskrybent CardBrowserFragment (TD-15), kotwice CardContentProvider/JsAPI/InstantEditor, NEF:240→241, zasięg wyczerpującego when; reszta potwierdzona lub doprecyzowana."
 ---
 
@@ -34,6 +34,10 @@ last_updated_note: "Weryfikacja twierdzeń strukturalnych przez ast-grep 0.51.3 
 - `A/` = `AnkiDroid/src/main/java/com/ichi2/anki/`
 - `T/` = `AnkiDroid/src/test/java/com/ichi2/anki/`
 - `GB` / `RB` = `GeneratedBackend.kt` / `net/ankiweb/rsdroid/Backend.kt` z jara źródeł `anki-backend-core-0.1.77-anki26.09.4-sources.jar` w cache Gradle. Te pliki nie leżą w repo.
+
+## Dlaczego ten przepływ
+
+Mapa (`context/map/repo-map.md`, strefa ryzyka nr 3) wskazała edytor notatek: 35,6% jego commitów to poprawki błędów, `NoteEditorFragment.kt` ma 2928 linii, a zapis notatki to jedyne miejsce, w którym użytkownik tworzy dane. Przepływ dotyka też dwóch innych obszarów z mapy: dostępu do kolekcji (`CollectionManager`, `Collection`) i odświeżania ekranów po zmianie (szyna `ChangeManager`, której graf importów nie widzi). Edytor jest też punktem nr 5 w liście „pierwszy dzień” mapy.
 
 ## Research Question
 
@@ -66,8 +70,8 @@ Tylko analiza, bez zmian w kodzie. Raport ma mieć jawne sekcje **Feature overvi
    - DUPLICATE jest sukcesem; duplikat tylko zmienia styl pola (`NEF:2194-2212`).
    - Gałąź edycji (`NEF:1371-1425`) nie robi żadnego fields check **[E]**.
 3. **Najpoważniejszy dług dotyczy obsługi błędów przy dodawaniu.** Sprawdzenie pól i zapis biegną w `addNoteJob.launch {}` (`NEF:1361`). Ten `RunOnlyOnce` wykonuje zwykłe `scope.launch` na `lifecycleScope` fragmentu (`NEF:241`, `A/utils/OnlyOnce.kt:53-64`). To zadanie obok `launchCatchingTask` (`CH:259-273`), a nie jego dziecko, więc `runCatching`/`showException` go nie obejmuje **[E]**. `BackendException` z `addNote` najpewniej trafia do domyślnego handlera nieobsłużonych wyjątków, czyli crash zamiast dialogu **[I]**. Żaden test tego nie sprawdza **[E]**. Gałąź edycji biegnie wewnątrz `launchCatchingTask`, więc jest obsłużona **[E]**.
-4. **Edytor jest osadzany jako fragment tylko w dwóch miejscach**: `NoteEditorActivity` i panel split view `CardBrowser` (`A/CardBrowser.kt:415-420`). Reviewer, previewer, deck picker, widżet i intencje uruchamiają go jako aktywność przez `NoteEditorDestination`. `CardTemplateEditor` niczego nie osadza: to edytor go uruchamia (`NEF:1840-1849`) **[E]**. Zdanie mapy „osadzany w przeglądarce, reviewerze i edytorze szablonów” jest więc trafne tylko dla przeglądarki (szczegóły w Historical Context).
-5. **Istnieją cztery niezależne ścieżki dodawania lub aktualizacji notatek** i każda ma inną walidację i inne powiadamianie (szczegóły w TD-6):
+4. **Edytor jest osadzany jako fragment tylko w dwóch miejscach**: `NoteEditorActivity` i panel split view `CardBrowser` (`A/CardBrowser.kt:415-420`). Reviewer, previewer, deck picker, widżet i intencje uruchamiają go jako aktywność przez `NoteEditorDestination`. `CardTemplateEditor` niczego nie osadza: to edytor go uruchamia (`NEF:1840-1849`) **[E]**. Zdanie mapy „osadzany w przeglądarce, reviewerze i edytorze szablonów” jest więc trafne tylko dla przeglądarki (szczegóły w Historical Context; zdanie w mapie poprawiono 2026-11-30).
+5. **Istnieją cztery niezależne ścieżki dodawania lub aktualizacji notatek** i każda ma inną walidację i inne powiadamianie (szczegóły w TD-6). „Ścieżka” to osobny punkt wejścia, który sam buduje i zapisuje notatkę; miejsc wywołań `addNote`/`updateNote` jest więcej (sekcja 4):
    - edytor;
    - `InstantEditorViewModel` (`:139`, `:158`);
    - strona image occlusion przez `pages/PostRequestHandler.kt:227-245`;
@@ -91,7 +95,7 @@ Tylko analiza, bez zmian w kodzie. Raport ma mieć jawne sekcje **Feature overvi
    - 9 doprecyzowanych;
    - 4 obalone lub z błędnymi kotwicami, poprawione w tekście.
 
-   Najważniejsza korekta: `CardBrowserFragment.opExecuted` nigdy nie jest wywoływany, bo fragment nie subskrybuje się do `ChangeManager` (nowy TD-15). Wcześniej raport wymieniał tę metodę jako mechanizm odświeżenia po zapisie.
+   Najważniejsza korekta: `CardBrowserFragment.opExecuted` nigdy nie jest wywoływany, bo fragment nie subskrybuje się do `ChangeManager` (nowy TD-15). Wcześniej raport wymieniał tę metodę jako mechanizm odświeżenia po zapisie. W przeglądarce otwartej jako osobny ekran zastępuje ją subskrypcja aktywności. W zakładce Browse na dolnym pasku nic jej nie zastępuje, więc to najpewniej realna luka w odświeżaniu listy **[I]** (pytanie 7).
 
 ## 1. Feature overview
 
@@ -386,9 +390,9 @@ Harness **[E]**:
   - podbicia wersji: 48;
   - sweepy: 41 (> 100 plików, albo 20+ plików z tematem SPDX/KDoc/ktlint, albo 30+ plików z tematem move/rename/package);
   - ścieżki `res/values-*/`.
-- Zostaje 3468 commitów. Wariant ostrzejszy zostawia 3494.
+- Zostaje 3468 commitów (3742 − 185 − 48 − 41). Mapa liczy 3498, bo jej definicje są węższe: 43 podbicia wersji i 16 commitów masowych (`context/map/evidence/1-history.md:5-6`). Wniosek o braku wspólnych zmian edytora i `Collection.kt` od tej różnicy nie zależy (sprawdzone niżej bez żadnych filtrów).
 - Rename `NoteEditor.kt` → `NoteEditorFragment.kt` (`e1f7e418bd`, 2025-07-09) wypada przed oknem. Przenosiny `CollectionManager`/`ChangeManager`/`OpChangesNotifier` do `anki-common` w oknie (np. `097c7cdc6c`) zostały zszyte z bieżącymi ścieżkami.
-- Skrypt i wyniki są w scratchpadzie sesji, poza repo, więc nietrwałe.
+- Skryptu nie zachowano. Najważniejszy wynik można sprawdzić bez niego (powtórzone 2026-11-30): `git log --no-merges --since=2025-11-29 694a1ffaef --format=%H -- <plik>` dla `AnkiDroid/src/main/java/com/ichi2/anki/NoteEditorFragment.kt` daje 131 commitów, dla `libanki/src/main/java/com/ichi2/anki/libanki/Collection.kt` 25, a część wspólna (`comm -12` posortowanych list) to 0.
 
 | Anchor | Commity (po filtrach) | Co-change z `NEF` |
 |---|--:|--:|
@@ -471,7 +475,7 @@ T2, sprzężenie behawioralne **[E]/[I]**:
    - `CustomStudyDialog.kt:152`, warunkowo;
    - `AnkiDroidApp.kt:538`.
 
-   `CardBrowserFragment` (`:183`) implementuje interfejs, ale się nie subskrybuje (TD-15). `handler is NoteEditorFragment` rozróżnia tylko `CardBrowser.kt:667`. Poprzednia lista 6 klas była niepełna i błędnie zawierała `CardBrowserFragment` (sekcja 10).
+   `CardBrowserFragment` (`:183`) implementuje interfejs, ale się nie subskrybuje (TD-15). W zakładce Browse na dolnym pasku nikt nie przekazuje mu zmian (pytanie 7). `handler is NoteEditorFragment` rozróżnia tylko `CardBrowser.kt:667`. Poprzednia lista 6 klas była niepełna i błędnie zawierała `CardBrowserFragment` (sekcja 10).
 4. Równoległe ścieżki zapisu (Summary pkt 5).
 5. Guardy `saveNoteJob`/`addNoteJob`/`awaitMediaImports`.
 6. `CardBrowser.kt:404-405` zapisuje i od razu podmienia fragment. To bezpieczne tylko dlatego, że w panelu zawsze jest edycja, czyli zapis awaitowany. Dodawanie jest asynchroniczne (`addNoteJob`), więc ścigałoby się z podmianą **[I]**.
@@ -503,7 +507,7 @@ Ocena wagi to **[I]** (ryzyko dla danych użytkownika × prawdopodobieństwo × 
 | TD-12 | Dług testowy na ścieżkach błędów | sekcja 7: brak testów wyjątków, DUPLICATE, NOTETYPE/FIELD_NOT_CLOZE (`@Ignore` `T/NoteEditorTest.kt:291-303`), tagów, kodów wyniku, podwójnego dodania; testy błędów sprawdzają gettery, a nie wyświetlony snackbar lub dialog; `@NeedsTest` `NEF:224`, `:400`, `:1334`; zakomentowane `@RustCleanup` (`T/NoteEditorTest.kt:205-226`); zero testów zapisu w `androidTest` | każdą poprawkę TD-1..TD-5 trzeba zacząć od testu regresji (wymóg `AGENTS.md`); harness z prawdziwym backendem i `FailOnUnhandledExceptionRule` na to pozwala | **wysoka** (jako warunek zmian) |
 | TD-13 | God-file i utrwalony enum callera | 2928 linii; out-degree 99; SCC #1; `NoteEditorCaller.fromValue` z `.first {}` (`NEF:2892`); int w stanie i w skrótach | każda zmiana zapisu dotyka pliku zmienianego przez 122 commity w 12 miesięcy (najgorętszy plik capability); przenumerowanie callera psuje restore i skróty | średnia |
 | TD-14 | Epizod image occlusion w tym samym pliku | 7 revertów (PR #19680) ukrywania UI dla IO w `NEF`; Save ukryty dla dodawania IO (`NEF:1518`, `:1555-1559`); zapis IO w `PostRequestHandler.kt:227-245` | revert nie dotyka logiki zapisu, ale zostawił w `NEF` niespójny stan UI dla IO; powiązanie z #19678/#19679 to **[I]** z mapy | niska dla zapisu, średnia dla note-editor |
-| TD-15 | Martwy subskrybent `ChangeManager` w przeglądarce | `CardBrowserFragment.kt:183` implementuje `ChangeManager.Subscriber`, `:1432-1446` nadpisuje `opExecuted` (`notifyDataSetChanged`); 0 wywołań `subscribe(` w pliku (ast-grep i grep); jedyny wywołujący `opExecuted` to `ChangeManager.kt:155` | logika odświeżenia adaptera po zapisie z edytora nigdy się nie wykonuje; w `CardBrowser` ratuje to subskrypcja aktywności, a w zakładce Browse w bottom nav odświeżenie po edycji jest niepewne **[U]** | średnia (do potwierdzenia testem) |
+| TD-15 | Martwy subskrybent `ChangeManager` w przeglądarce | `CardBrowserFragment.kt:183` implementuje `ChangeManager.Subscriber`, `:1432-1446` nadpisuje `opExecuted` (`notifyDataSetChanged`); 0 wywołań `subscribe(` w pliku (ast-grep i grep); jedyny wywołujący `opExecuted` to `ChangeManager.kt:155` | logika odświeżenia adaptera po zapisie z edytora nigdy się nie wykonuje. W `CardBrowser` ratuje to subskrypcja aktywności (`CardBrowser.kt:144`, `:660-671`, ponowne wyszukiwanie). W zakładce Browse na dolnym pasku (`HomeScreenNavigation.kt:183`) hostem jest `DeckPicker`, którego `opExecuted` (`DeckPicker.kt:2634-2645`) obsługuje tylko `studyQueues` i niczego nie przekazuje. Lista odświeża tam tylko widoczne wiersze w `onStart` (`CardBrowserFragment.kt:1064-1067`) i ponawia wyszukiwanie po dodaniu notatki (`:217-224`). Zmiany, gdy lista jest widoczna, i zmiany, po których karta przestaje pasować do wyszukiwania, najpewniej się nie pokażą **[I]** | średnia (do potwierdzenia testem) |
 
 ## 10. Weryfikacja twierdzeń strukturalnych (ast-grep)
 
@@ -512,7 +516,7 @@ Ocena wagi to **[I]** (ryzyko dla danych użytkownika × prawdopodobieństwo × 
 - Zakres: całe repo z poszanowaniem `.gitignore`, a trafienia sklasyfikowane jako `main` / `test` / `androidTest` / `testFixtures`.
 - `src/main` nie zawiera plików Java (`git ls-files`), więc `--lang java` nie był potrzebny. W repo jest 5 plików `.java`, wszystkie poza `src/main`.
 - Każde zero z ast-grep sprawdzono klasycznym `grep`/`git grep` (tabela 10.2).
-- Skrypt i wyniki: `run_checks.py` i `results.json` w scratchpadzie sesji. Są nietrwałe; wzorce podano poniżej, więc można je odtworzyć.
+- Skryptu `run_checks.py` nie zachowano. Wzorce są w tabeli 10.1, a każde zero ma komendę grep w tabeli 10.2, więc wynik można odtworzyć.
 
 **Ograniczenia narzędzia**:
 - ast-grep dopasowuje składnię, nie typy. `addNote(...)` łapie też homonimy (sekcja 4), więc każde trafienie trzeba sklasyfikować ręcznie.
@@ -643,12 +647,12 @@ Brak innych artefaktów `research.md` w `context/changes/**` i `context/archive/
 ## Open Questions
 
 1. **[U]** Rust: czy `update_notes` waliduje puste pierwsze pole lub clozy (dotyczy TD-5)? Jakie flagi `OpChanges` ustawia `add_note` (np. `studyQueues` dla `DeckPicker`)? Ile wpisów undo powstaje przy edycji z przesunięciem talii?
-2. **[I]** Czy TD-1 rzeczywiście kończy się crashem? Trzeba sprawdzić, czy `ThrowableFilterService` / `AnalyticsExceptionHandler` nie wycisza wyjątku. Najtańsza weryfikacja to test Robolectric z `FailOnUnhandledExceptionRule` i notatką, którą backend odrzuci w `addNote`.
+2. **[I]** Czy TD-1 rzeczywiście kończy się crashem? Częściowo zamknięte 2026-11-30: `ThrowableFilterService.kt:27-41` i `AnalyticsExceptionHandler.kt:23-28` przekazują wyjątek dalej do poprzedniego handlera, więc żaden z nich go nie wycisza. Crash jest więc bardzo prawdopodobny, ale dalej to **[I]**, dopóki nie potwierdzi go test Robolectric z `FailOnUnhandledExceptionRule` i notatką, którą backend odrzuci w `addNote`.
 3. **[U]** Jak `populateEditFields` przenosi wartości pól przy zmianie typu w trybie dodawania?
 4. **[U]** Czy `ChangeNoteTypeDialog` ostrzega o niezapisanych edycjach (TD-10)?
 5. **[U]** Czego dotyczy `@NeedsTest("19733")` (`NEF:224`) i czy bugi #19678/#19679 mają związek z zapisem? Treści issues nie czytano.
 6. **[U]** Zewnętrzni konsumenci `:api` / `CardContentProvider` (ścieżka zapisu z pominięciem edytora).
-7. **[U]** Jak zakładka Browse w bottom nav odświeża listę po zapisie z edytora, skoro `CardBrowserFragment` nie subskrybuje się do `ChangeManager` (TD-15)? `CardBrowserFragment()` jest tworzony w kodzie tylko w `CardBrowser.kt:251`, więc host bottom nav wstawia go innym mechanizmem (prawdopodobnie XML lub nawigacja), czego nie badano. Najtańsza weryfikacja to test Robolectric: edycja z bottom nav i asercja odświeżenia wiersza.
+7. **[I]** Jak zakładka Browse na dolnym pasku odświeża listę po zmianie notatki, skoro `CardBrowserFragment` nie subskrybuje się do `ChangeManager` (TD-15)? Pierwsza wersja tego pytania mówiła, że fragment powstaje tylko w `CardBrowser.kt:251`. To był błąd: `HomeScreenNavigation.kt:183` tworzy go przez `showBottomNavFragment(::CardBrowserFragment, …)`, a wzorzec ast-grep szukał tylko wywołania konstruktora i tej referencji nie złapał (poprawione 2026-11-30). Hostem jest tam `DeckPicker`, który nie przekazuje zmian do przeglądarki (szczegóły w TD-15). Najtańsza weryfikacja to test Robolectric w hoście `DeckPicker`: zmiana notatki, po której karta przestaje pasować do wyszukiwania, i sprawdzenie liczby wierszy.
 
 ## Metodologia i ograniczenia
 

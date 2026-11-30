@@ -18,7 +18,7 @@ Używaj tych słów w kodzie, testach, commitach i rozmowach. Gdy nazwa w kodzie
 | card state | Etap karty w harmonogramie: new, learning, review, relearning. | `CardType` (+ `QueueType` dla kolejki) | card type, type |
 | due | Karta, której termin powtórki już nadszedł. | `cards.due`, `is:due` | — |
 | deck counts | Trzy liczby talii: nowe, w nauce, do powtórki. | `Counts`, `DeckNode.newCount/lrnCount/revCount` | — |
-| rating | Ocena odpowiedzi: Again, Hard, Good, Easy. | `CardAnswer.Rating` | ease, `Ease` (przestarzałe), EASE_1..4 |
+| rating | Ocena odpowiedzi: Again, Hard, Good, Easy. | dziś `CardAnswer.Rating`, typ z protobufu backendu, nie domenowy (plan `03`: domenowy `Rating` w `:anki-common`) | ease, `Ease` (przestarzałe), EASE_1..4 |
 | ease factor | Współczynnik łatwości SM-2 przechowywany na karcie. | `Card.factor` / `easeFactor` | ease (bez dopowiedzenia) |
 | study | Czynność przechodzenia kart z oceną. | (ekran) `Reviewer`, `ReviewerViewModel` | review (to stan karty) |
 | Study Screen | Ekran nauki; legacy jest domyślny, nowy włącza preferencja. | `Reviewer` (legacy), `ReviewerFragment`/`ReviewerViewModel` (nowy) | flashcard viewer |
@@ -49,8 +49,9 @@ Używaj tych słów w kodzie, testach, commitach i rozmowach. Gdy nazwa w kodzie
 | tag | Etykieta notatki; hierarchia przez `::`. | tags, `TagsDialog` | — |
 | marked | Notatka oznaczona tagiem „marked”. | `MARKED_TAG` | mark card (to dotyczy notatki) |
 | flag | Kolor 0–7 na karcie, z nazwą nadawaną przez użytkownika. | `Flag` | — |
-| note fields check | Walidacja notatki przed dodaniem (puste pierwsze pole, cloze, duplikat). | `NoteFieldsCheckResult` | — |
+| note fields check | Walidacja notatki przed dodaniem: puste pierwsze pole i błędna cloze blokują dodanie, duplikat tylko ostrzega. | `NoteFieldsCheckResult` | — |
 | empty card | Karta, której szablon nic nie wyświetla. | `EmptyCardsResult` | — |
+| orphan note | Notatka bez kart, np. po usunięciu szablonu. | `removeCardsAndOrphanedNotes`, `DeletionWouldOrphanNote` | orphaned (bez dopowiedzenia; to też stan przypomnienia) |
 | media | Pliki multimedialne używane w polach. | `Media` | — |
 
 ## Organizacja kolekcji
@@ -97,7 +98,7 @@ Używaj tych słów w kodzie, testach, commitach i rozmowach. Gdy nazwa w kodzie
 | reminder scope | Talia albo cała kolekcja bieżącego profilu. | `ReviewReminderScope.Global` / `DeckSpecific` | global (myli się z install-wide) |
 | card trigger threshold | Minimalna liczba kart due, przy której przypomnienie odpala. | `cardTriggerThreshold` | — |
 | fire | Jedno wyświetlenie powiadomienia przez przypomnienie. | `handleReviewReminderNotification` | — |
-| orphaned reminder | Przypomnienie, którego talia już nie istnieje; nie odpala. | missing in code | — |
+| orphaned reminder | Przypomnienie, którego talia już nie istnieje; nie odpala. | BRAK w kodzie | orphan note (to notatka bez kart) |
 | due-count notification | Stary system: powiadomienie po przekroczeniu n kart due. | `triggerNotificationFor`, `@LegacyNotifications` | review reminder |
 
 ## Profile
@@ -109,4 +110,4 @@ Używaj tych słów w kodzie, testach, commitach i rozmowach. Gdy nazwa w kodzie
 | profile metadata | Nazwa wyświetlana, wersja i data utworzenia profilu. | `ProfileMetadata` | — |
 | profile registry | Jedyny wspólny plik z listą profili. | `profileRegistry`, `profiles_prefs` | — |
 | default profile | Profil o id `default`, z danymi w starych ścieżkach. | `ProfileId.DEFAULT` | Default (bez „profile”; myli się z Default deck) |
-| dormant profile | Profil zarejestrowany, ale jeszcze bez folderów. | missing in code | — |
+| dormant profile | Profil zarejestrowany, ale jeszcze bez folderów. | BRAK w kodzie | — |

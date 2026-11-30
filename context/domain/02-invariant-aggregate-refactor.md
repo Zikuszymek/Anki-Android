@@ -3,7 +3,7 @@ title: "Niezmiennik i agregat-strażnik: notatka powstaje tylko po sprawdzeniu p
 created: 2026-11-30
 type: refactor-plan
 artifact: invariant-aggregate-refactor
-repo_root: /Users/mateuszgrezel/AndroidStudioProjects/Anki-Android
+repo_root: .
 head: 924810ff64
 code_state: "694a1ffaef (commity kursu od 61a970d4b0 dotykają tylko context/, .agents/, .claude/)"
 backend: "anki-backend-android 0.1.77-anki26.09.4 (gradle/libs.versions.toml:78)"
@@ -129,6 +129,7 @@ Osie oceny:
 - **N-02** jest blisko: Core, naruszalny [E], ale żyje w jednym pliku, a jego zakres (które karty) to decyzja Q-03. Projektuję go jako następną metodę tego samego agregatu (sekcja 4.8).
 - **N-07** jest naruszalny, ale wąski. Należy do portu `CardAnswering` z planu ACL (`03`, faza 6), więc go tam przekazuję.
 - **N-06** ma ważny skutek, ale strona integralności (`scm`) leży w backendzie, poza repo. Do ominięcia jest tylko zgoda użytkownika, a to pozycja #2 rankingu `01`.
+- **N-03** (R-02, zmiana talii) to powód, dla którego `01` dało agregatowi status contradicted i miejsce #1. Tu nie wchodzi, bo nie wiadomo, które zachowanie jest poprawne: podręcznik czy kod. To decyzja produktowa Q-03, a reguła żyje tylko w 2 plikach i 2 warstwach.
 
 **Pokrycie z K1–K7.** N-01 to **K2** („Równoległe ścieżki zapisu notatki”, P-06) z `context/changes/refactor-opportunities/research.md:219-254`. Research zatrzymał K2 słowami „STOP: przeprojektowanie pojęć biznesowych” (`:249`). Brakowało decyzji, jakie reguły walidacji obowiązują aplikacje zewnętrzne (`:250`), i ten plan ją proponuje.
 

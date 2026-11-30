@@ -1,87 +1,80 @@
 # Raport architektoniczny: moduł 4 (10xArchitect)
 
-Źródła to wyłącznie artefakty L2–L5 z `context/`. **[I]** oznacza wniosek, którego artefakt nie sprawdził w runtime. Plany z L4 i L5 nie są jeszcze zrealizowane: ich sekcje Progress są puste.
+Streszczenie czterech artefaktów z modułu 4; liczby pochodzą z nich. **[I]** to wniosek z czytania kodu, niesprawdzony w działającej aplikacji. Plany z L4 i L5 nie są jeszcze wdrożone.
 
 ## 1. Opisane projekty
 
-Wszystkie wejścia powstały na **jednym repozytorium: AnkiDroid**, forku `Zikuszymek/Anki-Android` repozytorium `ankidroid/Anki-Android`, gałąź `10xdevs-m4`. Commity kursu dotykają tylko `context/`, `.agents/` i `.claude/`, więc kod produktu jest wszędzie identyczny z `694a1ffaef`.
+Wszystkie artefakty powstały na jednym repozytorium: **AnkiDroid**, androidowym kliencie Anki do nauki z fiszek. Pracowałem w forku `Zikuszymek/Anki-Android` (gałąź `10xdevs-m4`), którego kod aplikacji jest taki sam jak w `ankidroid/Anki-Android` na commicie `694a1ffaef`.
 
-- **Stack:** Kotlin (+ trochę Javy), Android, Gradle multi-module. Reguły domeny wykonuje backend Rust (`anki-backend-android` 0.1.77) wołany przez JNI i protobuf, opakowany przez `libanki`, port `pylib` 1:1.
-- **Skala (L2):** 990 plików produkcyjnych, 15 capability, 3498 commitów w 12 miesięcy, 113 autorów.
+- **Stack:** Kotlin, Android, kilka modułów Gradle. Najważniejsze reguły (planowanie powtórek, zapis danych) wykonuje biblioteka Rust z Anki desktop, dołączona jako zależność `anki-backend-android`, więc jej kodu nie ma w repo. `libanki` to kotlinowa warstwa nad nią.
+- **Skala:** 990 plików produkcyjnych; w ostatnich 12 miesiącach 3498 commitów od 113 autorów.
 
-| Lekcja | Artefakt | HEAD przy powstaniu |
-|---|---|---|
-| L2 | [repo-map.md](map/repo-map.md) | historia do `694a1ffaef` |
-| L3 | [note-save-flow/research.md](changes/note-save-flow/research.md) | `ef822ce159` |
-| L4 | [research.md](changes/refactor-opportunities/research.md) §3, [plan.md](changes/refactor-opportunities/plan.md), [plan-review.md](changes/refactor-opportunities/reviews/plan-review.md) | `72bb646394` |
-| L5 | [01-domain-distillation.md](domain/01-domain-distillation.md), [03-anti-corruption-layer.md](domain/03-anti-corruption-layer.md) | `c3ffc7cc79` |
-| L5 | [02-invariant-aggregate-refactor.md](domain/02-invariant-aggregate-refactor.md) z sondą [5-invariant-probe.md](domain/evidence/5-invariant-probe.md) | `924810ff64` |
+| Lekcja | Artefakt |
+|---|---|
+| L2 | [repo-map.md](map/repo-map.md) |
+| L3 | [note-save-flow/research.md](changes/note-save-flow/research.md) |
+| L4 | [research.md](changes/refactor-opportunities/research.md) (ranking), [plan.md](changes/refactor-opportunities/plan.md), [plan-review.md](changes/refactor-opportunities/reviews/plan-review.md) |
+| L5 | [01](domain/01-domain-distillation.md), [02](domain/02-invariant-aggregate-refactor.md), [03](domain/03-anti-corruption-layer.md), [glossary.md](domain/glossary.md) |
 
 ## 2. Mapa projektu (L2)
 
-1. **Strefy ryzyka:** review, deck-picker, note-editor, engine, storage-profiles, card-browser. Cztery ekrany rdzenia mają razem 31% zmian.
-2. **Lokalne centra:**
-   - `CollectionManager` (180 zależnych) i `Collection` (155) obejmują przechodnio 44% kodu, a 23 pliki omijają `libanki` i wołają `Backend` bezpośrednio. W capability engine (`libanki` + `CollectionManager`) jedna osoba ma 73% autorstwa.
-   - `DeckPicker.kt` (2692 linie, fan-out 177) tworzy 8 pętli z sync, storage i importem.
-3. **Entry pointy:** `AnkiDroidApp` i `AnkiActivity` strukturalnie są warstwą wejścia, choć leżą w foundations. Na zewnątrz: ContentProvider i `:api`, JS API (kontrakt tylko przez stringi, 59 nazw wobec 60 gałęzi) oraz intencje.
-4. **Unknowns:** backend Rust, zewnętrzni konsumenci `:api` i JS API, crashe w produkcji, 55 plików bez zależnych statycznie, sprzężenia niewidoczne dla jdeps (`ChangeManager`, `const val`, refleksja).
+1. **Ryzyko skupia się w czterech ekranach:** sesji nauki, ekranie talii, edytorze notatek i przeglądarce kart. Mają razem 31% zmian i najwięcej poprawek oraz zgłoszeń. Sesja nauki istnieje naraz w starej i nowej wersji.
+2. **Jedno centrum niesie całą aplikację:** dostęp do kolekcji (`CollectionManager`, `Collection`). Zależy od niego 44% kodu, a jedna osoba jest autorem 73% jego zmian. Ta warstwa przecieka: 23 pliki wołają backend z jej pominięciem.
+3. **Punkty wejścia:** dla użytkownika `AnkiDroidApp` i `AnkiActivity`; z zewnątrz inne aplikacje (ContentProvider, biblioteka `:api`), skrypty w szablonach kart (JS API) i intencje systemu.
+4. **Niewiadome:** zachowanie backendu Rust, kto korzysta z publicznego API, jak często aplikacja pada w produkcji i powiązania niewidoczne w grafie importów (szyna zdarzeń `ChangeManager`, refleksja).
 
 ## 3. Analiza ficzera (L3)
 
-**Przepływ:** zapis notatki, od `NoteEditorFragment.saveNote()` do granicy backendu Rust. Wybrany, bo note-editor to strefa ryzyka nr 3 (35,6% fixów, 7 revertów image occlusion). Dotyka też strefy engine i powiązania review → note-editor.
+**Przepływ:** zapis notatki w edytorze, od przycisku „Zapisz” do backendu. Mapa wskazała edytor jako strefę ryzyka nr 3: 35,6% zmian w nim to poprawki błędów, plik ma 2928 linii, a otwierają go m.in. sesja nauki, przeglądarka kart i ekran talii.
 
-**Feature overview:**
-- **Wejście:** użytkownik zapisuje w edytorze (2928 linii) przez menu Save, Ctrl+Enter albo dialog clozy lub panelu przeglądarki. `NoteEditorCaller` wybiera tryb dodawania albo edycji.
-- **Zmiana stanu:** dodawanie robi backendowy fields check, potem `undoableOp { addNote }`; edycja robi `undoableOp { updateNote }` bez walidacji. Blok idzie przez szeregową kolejkę `CollectionManager.withCol`, `libanki` i JNI do Rust.
-- **Powrót:** `OpChanges` trafiają do subskrybentów `ChangeManager`. Host dostaje `setResult` z `EXTRA_*` albo reset pól ze snackbarem „dodano N kart”.
+**Feature overview.** Zapis rusza z menu, skrótu Ctrl+Enter albo z dialogu; ekran, który otworzył edytor, decyduje, czy notatka jest dodawana, czy edytowana. Przy dodawaniu backend najpierw sprawdza pola (np. puste pierwsze pole), a potem notatka trafia do kolekcji jako jeden krok do cofnięcia; edycja zapisuje się bez sprawdzenia. Obie drogi idą przez jedną kolejkę dostępu do kolekcji i `libanki` do backendu Rust. Potem odświeżają się ekrany nasłuchujące zmian, a ekran, który otworzył edytor, dostaje wynik.
 
 **Technical debt:**
-1. **TD-1, waga wysoka:** dodanie biegnie w `addNoteJob` (`RunOnlyOnce`, czyli gołe `lifecycleScope.launch`) poza `launchCatchingTask`. Wyjątek backendu kończy się więc prawdopodobnie crashem zamiast dialogu **[I]**. Żaden test tego nie pokrywa, a w `androidTest` nie ma ani jednego zapisu.
-2. **TD-6, cztery ścieżki zapisu:** edytor, Instant Editor, image occlusion i ContentProvider mają różną semantykę. ast-grep potwierdził, że provider ma 0× `undoableOp` i 0× fields check (zera sprawdzone grepem).
-3. **TD-15, znalezione ast-grepem:** `CardBrowserFragment` nadpisuje `opExecuted`, ale nigdy się nie subskrybuje, więc ta metoda jest martwa.
+1. **Luka w obsłudze błędów i w testach.** Dodawanie notatki biegnie poza mechanizmem, który łapie błędy, więc odrzucenie przez backend najpewniej wysypie aplikację **[I]**. Żaden test tego nie sprawdza.
+2. **Kruche sprzężenie: cztery drogi dodawania notatki z różnymi regułami** (edytor, Instant Editor, image occlusion, ContentProvider). ast-grep potwierdził, że ContentProvider nie sprawdza pól i nie tworzy kroku do cofnięcia (zera sprawdzone grepem).
+3. **Blast radius poza kompilatorem.** Edytor zależy od 99 plików, ale przez rok ani razu nie zmienił się razem z `Collection`. Ryzyko leży w umowach z ekranami, które go otwierają (kody wyniku, flagi w intencji), a ich rozjazdu kompilator nie wykryje.
 
 ## 4. Plan refaktoryzacji (L4)
 
-**Ranking:** 1. K1, jedno wejście zapisu; 2. K3, odświeżanie przez op-changes; 3. K6, kontrakt hosta kontrolera multimediów. Odrzucone: K2 (wymaga decyzji o pojęciach biznesowych; wraca w L5 jako N-01), K4 (ekran do wymiany, koszt L), K5 i K7.
+**Ranking.** Z siedmiu kandydatów wygrał **K1, jedno strzeżone wejście zapisu w edytorze**: wysoki koszt długu, mały koszt zmiany. Dalej: K3 (jeden sposób odświeżania ekranów) i K6 (kontrakt kontrolera multimediów). K2, ujednolicenie wszystkich dróg dodawania notatki, odpadł, bo wymaga decyzji, jakie reguły obowiązują inne aplikacje. Wraca w L5.
 
-**Wybrane: K1.**
-- **Dziś:** 5 wejść zapisu, 3 mechanizmy pojedynczego wykonania i 3 granice błędu.
-- **Docelowo:** jedna ścieżka `suspend` pod guardem `saveNoteJob`, z `launchCatchingTask` jako jedyną granicą błędu. Dodanie biegnie inline, bez `RunOnlyOnce`. Ochrona #17375 przed podwójnym dodaniem zostaje, a panel przeglądarki czeka na trwający zapis. Przy okazji dwa bugfixy z testami regresji.
+**Co zmieniamy.** Dziś zapis rusza z kilku miejsc, a każde inaczej chroni się przed podwójnym kliknięciem i błędem; samo dodanie nie ma żadnej z tych ochron. Docelowo każde wejście woła jedną funkcję zapisu: działa najwyżej raz naraz, czeka na koniec dodawania i ma jedno miejsce obsługi błędów. Przy okazji plan naprawia dwa błędy, każdy z testem, który najpierw pada.
 
-**Świadomie NIE robimy:** K2–K7, `getColUnsafe` → `withCol`, zapisu image occlusion, kontraktu hosta (kody wyniku, extras, `NoteEditorCaller`), P-17 (dwa kroki undo) ani PR do upstreamu.
+**Czego świadomie nie robimy:** pozostałych kandydatów, zamiany synchronicznego dostępu do kolekcji (`AGENTS.md` zabrania refaktorów przy okazji), zapisu ze strony image occlusion, zmian w kodach wyniku i PR do oryginalnego repozytorium.
 
-| Faza | Co | Weryfikacja |
+| Faza | Co | Jak sprawdzane |
 |---|---|---|
-| 1 | Testy charakteryzujące trybu dodawania (podwójne dodanie, dialog clozy) | auto: testy, `git show --stat`; ręcznie: przegląd testów |
-| 2 | Bugfix P-01: granica błędu dla dodania | auto: test czerwony → zielony; ręcznie: dodanie z DeckPickera i przeglądarki |
-| 3 | Spike harnessu wyścigów, dodanie inline, dialog clozy przez guard | auto: testy P-03 i clozy, grep `RunOnlyOnce` = 0; ręcznie: 3 scenariusze |
-| 4 | Bugfix: wycofanie `editorNote` po nieudanym `updateNote` | auto: test czerwony → zielony; ręcznie: zwykła edycja |
-| 5 | Panel przeglądarki czeka na zapis; wygrywa najnowsza komenda | auto: `CardBrowserPaneSaveTest`, pełne JVM, `lintAll ktlintCheck`; ręcznie: tablet |
+| 1 | Testy opisujące dzisiejsze dodawanie, bez zmian w aplikacji | auto: testy zielone, commit dotyka tylko testów; ręcznie: przegląd testów |
+| 2 | Błąd backendu przy dodawaniu pokazuje dialog zamiast crasha | auto: test czerwony → zielony; ręcznie: dodanie z dwóch ekranów |
+| 3 | Próba narzędzia do testów wyścigów, potem jedna ścieżka zapisu | auto: testy podwójnego zapisu, grep `RunOnlyOnce` = 0; ręcznie: 3 scenariusze |
+| 4 | Po nieudanym zapisie edytor znów wie o niezapisanych zmianach | auto: test czerwony → zielony; ręcznie: zwykła edycja |
+| 5 | Panel przeglądarki czeka na trwający zapis | auto: `CardBrowserPaneSaveTest`, testy JVM, lint; ręcznie: tablet |
 
-Przegląd planu dał werdykt REVISE, a po poprawkach SOUND. Znalazł 1 problem krytyczny, 2 ostrzeżenia i 3 obserwacje; wszystkie poprawiono.
+Przegląd planu w nowej sesji dał najpierw „do poprawy” (1 problem krytyczny, 2 ostrzeżenia, 3 uwagi), a po poprawkach „gotowy”. Krytyczny problem: testy wyścigów mogą się zawiesić. Dlatego faza 3 zaczyna się od próby, a każdy taki test ma limit czasu i plan awaryjny.
 
 ## 5. Domena wg DDD (L5)
 
-**Ubiquitous language (`01`):**
-- **Słownik:** 64 terminy, tylko 2 bez nazwy w kodzie. Problemem jest nadmiar nazw.
-- **Kluczowe pojęcia:** note, card, note type (m.in. `NotetypeJson`, `Model`, `mid`), rating (`CardAnswer.Rating` i przestarzały `Ease`), deck.
-- **Rozjazdy:** „card type” to stan karty albo szablon; „ease” to ocena albo współczynnik łatwości; w UI „card” znaczy notatkę. **D-01:** podręcznik mówi, że zmiana talii dotyczy wybranej karty, a kod przenosi wszystkie karty od wywołującego. AnkiDroid jest wobec Anki *conformistem*.
+**Język domeny.** **Notatka** to treść (pola), **karta** to jedno pytanie do nauki; jedna notatka daje karty według szablonów swojego **typu notatki**. **Talia** grupuje karty, a **ocena** to odpowiedź w nauce (Again, Hard, Good, Easy). Problemem jest nadmiar nazw: tylko 2 z 64 pojęć nie mają nazwy w kodzie, za to typ notatki ma ich cztery (m.in. `NotetypeJson`, `Model`), a „ease” znaczy raz ocenę, raz współczynnik łatwości.
 
-**Niezmiennik #1 (`02`), N-01:** *notatka powstaje w kolekcji tylko po przejściu sprawdzenia pól*: niepuste pierwsze pole, cloze tylko w typie i polu cloze, brak clozy tylko po zgodzie na tę konkretną treść.
-- **Agregat:** nowy root `NewNote` (notatka przed dodaniem, talia docelowa, rozmieszczenie kart). To kandydat #1 z `01` („Notatka z kartami”, Core, contradicted), zawężony do reguły R-01.
-- **Wybór:** z 12 niezmienników tylko N-01 łączy najwyższą rdzeniowość, naruszenie dowiedzione w runtime i największe rozsmarowanie (11 plików, 7 warstw). Drugi był N-02 (po nieudanym `updateNote` zmiana talii zostaje, P8), ale żyje w jednym pliku i czeka na Q-03.
-- **Dziś pilnuje tylko UI:** sprawdzenie poprzedza 2 z 5 wywołań `addNote` i w obu ekranach istnieje obejście. Sonda z prawdziwym backendem pokazała, że `libanki` i backend reguły nie egzekwują: ContentProvider i `Collection.addNote` przyjmują puste pierwsze pole i błędną clozę (P1–P5), a `bulkInsert` zapisuje część partii przed wyjątkiem (P6).
-- **Projekt:** tylko `NewNote.admit()` wydaje dowód `AdmittedNote`, a `NoteRepository` zapisuje wyłącznie ten dowód jednym RPC (`addNote` albo atomowe `addNotes`). Lint `DirectCollectionAddNoteUsage` zabrania `Collection.addNote` poza repozytorium.
-**Anti-Corruption Layer (`03`):**
-- **Przeciekająca zależność:** backend Anki (`anki.*`, `net.ankiweb.rsdroid`), znany 135 plikom produkcyjnym w 5 modułach.
-- **Wybrany kanał:** ocena `CardAnswer.Rating`, która ma 10 reprezentacji i 4 polityki dla `UNRECOGNIZED`.
-- **Głębokość przecieku:** 5 warstw: libanki, ViewModel, widoki (View i Compose), dialog oraz dwa publiczne kontrakty (AnkiDroid API, JS API).
-- **Projekt:** `Rating` w `:anki-common`, port `CardAnswering` i adapter `BackendCardAnswering`. Grep po `CardAnswer` w modułach aplikacji ma spaść z 11 plików do 1.
+**Najważniejszy rozjazd model–kod:** według podręcznika zmiana talii w edytorze dotyczy wybranej karty, a kod przenosi wszystkie karty przekazane przez ekran wywołujący, z przeglądarki także karty innych notatek. AnkiDroid nie ma własnego modelu domeny, przejmuje model Anki desktop (w DDD: *conformist*).
+
+**Niezmiennik #1:** *notatka trafia do kolekcji tylko po przejściu sprawdzenia pól*: niepuste pierwsze pole, cloze tylko w typie cloze, brak clozy tylko za zgodą użytkownika.
+- **Agregat:** „notatka z kartami”, #1 w rankingu `01`. `02` zawęża go do tej reguły i projektuje nowy korzeń `NewNote`.
+- **Dlaczego ten:** z 12 reguł tylko ta jest naraz najbardziej rdzeniowa, najszerzej rozproszona (11 plików, 7 warstw) i naruszona, co pokazał test na prawdziwym backendzie. Pilnuje jej tylko interfejs: sprawdzenie poprzedza 2 z 5 miejsc dodających notatkę, a `libanki` i backend przyjmują notatkę z pustym pierwszym polem.
+- **Projekt:** tylko `NewNote.admit()` wydaje „przepustkę” (`AdmittedNote`), a `NoteRepository` zapisuje wyłącznie notatki z przepustką. Reguła lint zabrania omijania repozytorium.
+- **Związek z L4:** to odłożony kandydat K2; plan z `02` podpina się pod jedno wejście zapisu z K1.
+
+**Anti-Corruption Layer:**
+- **Co przecieka:** sam backend Anki (typy z protobufu `anki.*`, `net.ankiweb.rsdroid`), znany 135 plikom produkcyjnym w 5 modułach. `libanki` celowo go odzwierciedla, więc plan nie chowa go w całości.
+- **Wybrany wycinek:** ocena odpowiedzi (`CardAnswer.Rating`), która ma dziś 10 reprezentacji. Typ importuje 11 plików aplikacji i 2 pliki `libanki`. Przechodzi przez 5 warstw: `libanki`, ViewModel, widoki nauki, dialog i punkty wejścia dla innych aplikacji (ContentProvider, JS API).
+- **Projekt:** domenowy `Rating` w `:anki-common`, wąski port `CardAnswering` i adapter `BackendCardAnswering`, jedyny plik aplikacji znający typ z backendu. Kryterium: grep po `anki.scheduler.CardAnswer` w modułach aplikacji zwraca dziś 11 plików, potem tylko adapter.
+- **Ograniczenie:** to pierwszy krok, nie pełna izolacja: 5 z tych 11 plików używa też innych typów backendu, więc po zmianie backend zna dalej około 79 z 85 plików aplikacji. Maintainerzy świadomie wybrali typ z backendu (#18968), więc w oryginalnym repozytorium plan wymagałby ich zgody.
 
 ## 6. Decyzje, które należą do mnie
 
-1. Pracowałem w dwóch sesjach AI: jedna uruchamiała skille i pisała artefakty, a druga sprawdzała w kodzie każde pytanie planera i przeglądu, zanim odpowiedziałem.
-2. Prawie wszystkie moje odpowiedzi zaproponowała ta druga sesja: osobny bugfix P-01 wbrew rekomendacji planera, kryterium „po nieudanym zapisie `hasUnsavedChanges()` znów zwraca `true`”, testy charakteryzujące przed bugfixem i zakleszczenie przy `useReentrantLock = false` w F1 przeglądu (`plan-review.md` zapisuje je jako moją uwagę, bo to ja je przekazałem).
-3. Ja decydowałem, czy te propozycje przyjąć. Zakres „tylko K1” wziąłem z rekomendacji planera, a całą pracę trzymam w forku, bez PR do upstreamu, bo `AI_POLICY.md` AnkiDroid na to nie pozwala.
-4. W dwóch miejscach wybrałem inaczej, niż radziło AI: mapę z L2 zbudowałem skillem `/10x-repo-map` zamiast ręcznych promptów, a znaleziska przeglądu planu rozstrzygałem od razu, zamiast najpierw zapisać raport.
-5. K2 odpadł w L4 jako decyzja o pojęciach biznesowych, a w L5 analiza DDD wybrała tę samą regułę jako niezmiennik #1 (N-01); pytania produktowe, od których zależą plany `02` i `03` (Q-01, Q-03, Q-10, Q-11 oraz Q-1 z ACL), zostawiam maintainerom.
+- **Projekt.** Moduł 4 zrobiłem na AnkiDroid, a nie na własnym projekcie, bo chciałem poćwiczyć na dużym kodzie, którego nie pisałem, jak na prawdziwym odziedziczonym projekcie.
+- **Przepływ do analizy.** Wybrałem zapis notatki, bo mapa wskazała edytor jako strefę ryzyka nr 3, a sam przepływ był na tyle mały, że dało się go prześledzić od początku do końca w jednej lekcji.
+- **Gdzie zdecydowałem inaczej.** Poprawkę crasha przy dodawaniu notatki wydzieliłem jako osobną fazę przed refaktorem, żeby do czasu fazy 3, która ją zastępuje, dało się ją cofnąć osobno. Uwagi z przeglądu planu poprawiłem od razu, zamiast odkładać je na później.
+- **Najgroźniejsza reguła.** Widzę dwie, każdą inaczej: sprawdzenie pól przed dodaniem notatki to największa luka do naprawienia w kodzie, a zmiana talii w edytorze to największa otwarta decyzja produktowa.
+- **Ocena odpowiedzi.** To dla mnie jednocześnie najgorszy pojedynczy kanał przecieku i najłatwiejsze miejsce na start. Skoro maintainerzy świadomie wybrali typ z backendu (#18968), plan traktuję jako ćwiczenie w moim forku, a nie propozycję dla oryginalnego repozytorium.
+- **Co zrobiłbym inaczej.** Wcześniej sprawdzałbym wyniki AI w kodzie (np. liczbę metod JS API i błąd odświeżania przeglądarki). Plan z L4 ograniczyłbym do samego jednego wejścia zapisu zamiast pięciu faz.
