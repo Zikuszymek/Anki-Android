@@ -157,8 +157,11 @@ Pokrycie: **unmapped 0,0%**, koszyki catch-all razem 34,2% zmian (próg 40%). Zn
 
 Kwalifikacja: krytyczność high i co najmniej dwie niezależne rodziny buzz na poziomie W. Odrzucone sygnały mechaniczne są w „Wygląda gorąco, nie jest”.
 
+Każda strefa ma linię **„Dziś w kodzie”**: co z sygnału widać w obecnym kodzie, a co jest tylko w historii. Sprawdzone 2026-12-03 na `694a1ffaef` (kod aplikacji w forku się od tego czasu nie zmienił), a stan issues odczytany z `gh` tego samego dnia.
+
 1. **review: dwa ekrany nauki naraz, najwięcej bólu użytkowników.**
    - Krytyczność: high (rdzeń wartości, zapis odpowiedzi).
+   - **Dziś w kodzie: potwierdzone.** Oba ekrany nauki działają obok siebie: stary `Reviewer.kt` (2237 linii) i nowy `ReviewerFragment.kt` (786 linii). Wybiera między nimi `Prefs.isNewStudyScreenEnabled`, domyślnie wyłączony (`Prefs.kt:462`), a rozgałęzia się na nim 12 plików (m.in. `IntentHandler.kt:201`, `Reviewer.kt:2174`, ekrany ustawień). Liczby bugów to dane z okna historii.
    - Zmiana W: 498 commitów, 9,2% zmian (`1-history.md:18`).
    - Tarcie W: 61 bugów użytkowników (najwięcej), w tym 32 o nowym study screenie; cherry-pick do stable 8,5% (najwięcej) (`2-discussion.md:13`, `:56-57`).
    - Zasięg W: 36 plików w dużym SCC i 19 w jego rdzeniu; eksportuje `Flag`/`Binding`/`Gesture` do settings i card-browser (`3-structure.md:102`, `:136`).
@@ -167,6 +170,7 @@ Kwalifikacja: krytyczność high i co najmniej dwie niezależne rodziny buzz na 
 
 2. **deck-picker: ekran-węzeł zrośnięty z sync, storage i importem.**
    - Krytyczność: high (tworzenie i usuwanie talii, wejście do nauki).
+   - **Dziś w kodzie: potwierdzone.** `DeckPicker.kt` ma 2692 linie i 230 importów. `Sync.kt` to dalej funkcje rozszerzające `DeckPicker`, a `DatabaseCheck.kt` też zna ten ekran. Seria fixów `restore …` to historia: czy problem z odtwarzaniem ekranu wciąż występuje, nie sprawdzałem w działającej aplikacji.
    - Zmiana W: `DeckPicker.kt` ma 178 zmian i 64 fixy (`1-history.md:47`).
    - Tarcie W: seria 7 fixów `restore …` po odtworzeniu ekranu (2026-06..11) to prawdziwe drugie podejścia; CR 23% (`2-discussion.md:15`, `:54`).
    - Zasięg W: największy fan-out w repo (Ce_f 177, `DeckPicker.kt` Ce 128) i 8 pętli 2-plikowych z sync, storage i importem (`3-structure.md:103`, `:144-147`).
@@ -175,6 +179,7 @@ Kwalifikacja: krytyczność high i co najmniej dwie niezależne rodziny buzz na 
 
 3. **note-editor: niezamknięty epizod image occlusion i najstarsze otwarte bugi.**
    - Krytyczność: high (tworzy notatki i media).
+   - **Dziś w kodzie: potwierdzone, z jedną niewiadomą.** Edytor ma 2928 linii i 7 rozgałęzień `currentNotetypeIsImageOcclusion()`. UI image occlusion wycofane revertami z 2025-12-04 nie wróciło: od tamtej pory edytora dotknęły tylko 2 małe poprawki IO (`dd4ad5f8ad`, `6b08bc4d68`). #19678 i #19679 są dalej otwarte. Niewiadoma: czy to UI wróci, czy zastąpi je migracja do „New Anki Editor” (#21353, otwarte).
    - Zmiana W: 410 commitów, 7,1% zmian (`1-history.md:21`).
    - Fixy W: 35,6% (`1-history.md:157`).
    - Tarcie W: jeden PR #19680 z 7 revertami UI image occlusion, bez ponownego wdrożenia; #19678 i #19679 otwarte od 360 dni; 15 otwartych bugów (najwięcej) (`2-discussion.md:17`, `:50`, `:58`). Reverty liczę raz: fixy i tarcie dzielą ten sam epizod.
@@ -183,6 +188,7 @@ Kwalifikacja: krytyczność high i co najmniej dwie niezależne rodziny buzz na 
 
 4. **engine: nośny kontrakt, który niesie jedna osoba, z przeciekającą fasadą.**
    - Krytyczność: high (przez engine płyną wszystkie dane użytkownika).
+   - **Dziś w kodzie: potwierdzone.** `CollectionManager` pojawia się w 187 plikach produkcyjnych (`git grep -l`). 11 plików poza `libanki` i `CollectionManager` importuje `net.ankiweb.rsdroid.Backend` wprost; jdeps liczy 23, bo widzi też użycia bez importu. Koncentracja autorstwa i revert `defaultsForAdding` to historia.
    - Zasięg W: `CollectionManager` ma 180 zależnych plików, `Collection` 155; zasięg przechodni obejmuje 44% kodu; 23 pliki w 12 capability omijają libanki (`3-structure.md:100`, `:165`).
    - Tarcie W\*: revert `defaultsForAdding` bez ponownego wdrożenia; najwyższy udział `CHANGES_REQUESTED` (24%); p90 do merge 32 dni (`2-discussion.md:27`, `:51`). Próba jest mała (113 PR).
    - Uwaga W: nowy `libanki/README.md`, 3 issues migracyjne (#19956 edytor szablonów na backend, #21204) (`2-discussion.md:72`).
@@ -191,6 +197,7 @@ Kwalifikacja: krytyczność high i co najmniej dwie niezależne rodziny buzz na 
 
 5. **storage-profiles: nowe multi-profile pod całą aplikacją.**
    - Krytyczność: high (pliki kolekcji, backupy, uprawnienia; zależy od niej 15/15 capability).
+   - **Dziś w kodzie: potwierdzone, ale ukryte przed użytkownikiem.** `ProfileManager` startuje przy każdym uruchomieniu aplikacji (`AnkiDroidApp.kt:152`), więc jego błąd dotyczy wszystkich. Ekran zmiany profilu jest domyślnie schowany (`Prefs.switchProfileEnabled`, `Prefs.kt:488`), więc większość użytkowników jeszcze go nie widzi.
    - Zmiana W (rising) i uwaga W (`docs/multiprofile/README.md` z 2026-05; etykieta `Multi Profile`: 20 PR + 17 issues) mają wspólną przyczynę, bo to nowy podsystem w budowie (reguła 4). Liczę je raz (`1-history.md:129`, `2-discussion.md:68`).
    - Zasięg W, niezależny: `Permissions.kt`, `StartupGuards.kt` i `CollectionHelper.kt` używane w 7–8 capability; 27/51 plików w SCC; pętle z `DeckPicker` (`3-structure.md:101`).
    - Fixy rosną z 19% (Q2) do 39% (Q4) (`1-history.md:182`). 45 issues `code-scan` to kampania skanowania, nie bugi (mechaniczne).
@@ -198,6 +205,7 @@ Kwalifikacja: krytyczność high i co najmniej dwie niezależne rodziny buzz na 
 
 6. **card-browser: w połowie migracji, z falą fixów w Q4.**
    - Krytyczność: high (masowe zmiany i usuwanie danych).
+   - **Dziś w kodzie: potwierdzone.** Przeglądarka ma trzy miejsca naraz: osobny ekran `CardBrowser.kt` (widok dzielony na tablecie tylko za flagą deweloperską, `Prefs.kt:465`), zakładkę Browse na ekranie głównym (`HomeScreenNavigation.kt:183`) i 12 plików w `:feature:browse`. W zakładce Browse fragment nie dostaje powiadomień o zmianach, bo `ChangeManager` subskrybuje tylko `CardBrowser.kt:144`, a `DeckPicker.opExecuted` reaguje tylko na `studyQueues` (`DeckPicker.kt:2639`). ANR #19737 jest dalej otwarty.
    - Zmiana W i fixy W liczę jako jeden sygnał (wspólna kampania „nowe wyszukiwanie / zakładka Browse / `:feature:browse`”): 8,9% zmian, udział fixów 19% (Q2) → 45% (Q4) (`1-history.md:125`, `:162`, `:182`).
    - Tarcie W, niezależne: 31 bugów zespołu (8 otwartych), ANR w Split Browser otwarty od 353 dni (#19737), p90 do merge 29 dni, najwyższa gęstość markerów długu (1,88/1k) (`2-discussion.md:16`, `:58`, `:91`).
    - Koncentracja autorstwa: 72% ponad baseline, stabilnie w obu połówkach roku (`4-people.md:119`).

@@ -98,6 +98,8 @@ Kolejność daje każdej fazie strażnika z faz poprzednich:
 
 Każda faza to jeden commit (Conventional Commits, np. `test(note-editor): …`, `fix(note-editor): …`, `refactor(note-editor): …`) na gałęzi kursu w forku. Historia jest liniowa, bez merge commitów. Fazy bugfix (2 i 4) zaczynają się od testu regresji, który pada z właściwego powodu; implementer potwierdza ten powód przed poprawką i zapisuje go w opisie commita. Crash P-01, revert w panelu i utrata edycji po błędzie to dziś wnioski z kodu [I]. Jeśli test z fazy 2, 4 albo 5 nie pada z oczekiwanego powodu, zatrzymujemy fazę i wracamy do planu.
 
+Nowe sprawdzenia trafiają do kodu wyłączone, a włącza je osobny krok. Test, który pada na dzisiejszym kodzie, wchodzi z `@Ignore` i powodem (z identyfikatorem problemu, jeśli jest w inwentarzu research), a `@Ignore` usuwa commit poprawki. Testy regresji z faz 2–5 wchodzą w jednym commicie z poprawką, więc w historii nigdy nie są czerwone. Nowych reguł lint ani bramek CI ten plan nie dodaje.
+
 ## Critical Implementation Details
 
 - **Timing & lifecycle.** Testy ścieżek błędu i wyścigów muszą wyzwalać zapis przez wejście z UI (menu `action_save` albo Ctrl+Enter), nie przez bezpośrednie `saveNote()`. Samo `saveNote()` nie ma granicy błędu, więc po fazie 3 wyjątek poleciałby do testu i test przestałby pilnować granicy z `launchSaveNote`. W domyślnej konfiguracji testów `withCol` kończy się bez oddania wątku, więc wyścigi są widoczne tylko przy wstrzymanej kolejce kolekcji. Harness wybiera spike z fazy 3 (§1; patrz pułapka zakleszczenia w Key Discoveries). Każdy test wyścigu ma limit czasu, żeby zawieszenie było porażką, a nie wiszącym CI. Coroutine `withTimeout` nie przerwie wątku stojącego w `runBlocking`, więc limit musi działać spoza testu (reguła JUnit `Timeout` albo `@Test(timeout = …)`). Spike sprawdza, że wybrany mechanizm działa pod Robolectric.
@@ -107,9 +109,9 @@ Każda faza to jeden commit (Conventional Commits, np. `test(note-editor): …`,
 
 ### Overview
 
-Przypinamy dzisiejsze zachowanie, które fazy 2–3 mogą zepsuć. Kod produkcyjny się nie zmienia. Wchodzą tylko testy, które na obecnym kodzie przechodzą.
+Przypinamy dzisiejsze zachowanie, które fazy 2–3 mogą zepsuć. Kod produkcyjny się nie zmienia. Włączone wchodzą tylko testy, które na obecnym kodzie przechodzą.
 
-Jeśli któryś test pada, to znaleziony błąd. Implementer dopisuje wtedy notatkę w tej fazie (co pada, z jakim komunikatem, który problem z inwentarza research to przypomina), nie naprawia go w fazie 1 i nie dołącza tego testu do commita fazy. Test zostaje opisany w notatce, żeby mógł zostać testem regresji osobnej poprawki.
+Jeśli któryś test pada, to znaleziony błąd. Implementer dopisuje wtedy notatkę w tej fazie (co pada, z jakim komunikatem, który problem z inwentarza research to przypomina) i nie naprawia go w fazie 1. Test wchodzi do commita fazy wyłączony, z `@Ignore` i tym powodem; włącza go dopiero commit osobnej poprawki, dla której staje się testem regresji.
 
 ### Changes Required:
 
@@ -136,7 +138,7 @@ Jeśli któryś test pada, to znaleziony błąd. Implementer dopisuje wtedy nota
 
 #### Manual Verification:
 
-- Przegląd testów: każdy opisuje dzisiejsze zachowanie, a nie docelowe, a ewentualny padający test jest opisany notatką w tej fazie zamiast naprawiony
+- Przegląd testów: każdy opisuje dzisiejsze zachowanie, a nie docelowe, a ewentualny padający test jest wyłączony przez `@Ignore` i opisany notatką w tej fazie zamiast naprawiony
 
 **Implementation Note**: Po zielonej weryfikacji automatycznej zatrzymaj się na potwierdzenie weryfikacji ręcznej przed fazą 2.
 
