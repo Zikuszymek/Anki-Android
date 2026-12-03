@@ -12,13 +12,13 @@ evidence: context/map/evidence/
 
 ## TL;DR
 
-AnkiDroid to androidowy klient Anki: użytkownik tworzy notatki (pola + typ notatki → karty), uczy się ich w sesji nauki, a planowaniem powtórek (FSRS) i modelem danych zarządza backend Rust (`net.ankiweb.rsdroid`), opakowany w Kotlinie przez `libanki`. Kolekcja synchronizuje się z AnkiWeb, a zewnętrzne aplikacje i szablony kart sięgają do niej przez publiczny ContentProvider i JS API. Rdzeń produktu to cztery ekrany: **sesja nauki (review), przeglądarka kart (card-browser), edytor notatek (note-editor) i ekran talii (deck-picker)**. Razem mają 31% zmian, najwięcej fixów w liczbach bezwzględnych i najwięcej bugów od użytkowników. W 2026Q4 tempo skoczyło do ~718 commitów/mies. To przede wszystkim kampania jednego maintainera (modularyzacja, motywy/Compose, odporność na process death), w 91% z trailerem `Assisted-by`. Liczby bezwzględne między kwartałami nie są więc porównywalne, a ranking opiera się na udziałach. Najbardziej boli tam, gdzie zbiega się krytyczność, zgłoszenia i splątanie:
-- `DeckPicker.kt` (2692 linie) jest zrośnięty pętlami z sync, storage i importem;
-- dwa ekrany nauki (stary i nowy) żyją równolegle i zbierają najwięcej bugów;
-- edytor ma niezamknięty epizod image occlusion;
-- `CollectionManager`/`libanki` to nośny kontrakt, który niesie praktycznie jedna osoba, a jego fasada przecieka;
-- nowe multi-profile w storage jest w budowie, a zależy od niego cała aplikacja;
-- przeglądarka jest w połowie migracji do `:feature:browse`.
+AnkiDroid to androidowy klient Anki: użytkownik tworzy notatki (pola + typ notatki → karty), uczy się ich w sesji nauki, a planowaniem powtórek (FSRS) i modelem danych zarządza backend Rust (`net.ankiweb.rsdroid`), opakowany w Kotlinie przez `libanki`.
+Kolekcja synchronizuje się z AnkiWeb, a zewnętrzne aplikacje i szablony kart sięgają do niej przez publiczny ContentProvider i JS API.
+Rdzeń produktu to cztery ekrany: **sesja nauki** (`review`), **przeglądarka kart** (`card-browser`), **edytor notatek** (`note-editor`) i **ekran talii** (`deck-picker`); razem mają 31% zmian, najwięcej fixów w liczbach bezwzględnych i najwięcej bugów od użytkowników.
+W 2026Q4 tempo skoczyło do ~718 commitów/mies., głównie przez kampanię jednego maintainera (modularyzacja, motywy/Compose, odporność na process death; 91% commitów z trailerem `Assisted-by`), więc liczby bezwzględne między kwartałami nie są porównywalne i ranking opiera się na udziałach.
+Wśród ekranów najbardziej boli tam, gdzie zbiegają się krytyczność, zgłoszenia i splątanie: `DeckPicker.kt` (2692 linie) jest zrośnięty pętlami z synchronizacją, plikami kolekcji i importem, dwa ekrany nauki (stary i nowy) żyją równolegle i zbierają najwięcej bugów, a edytor ma niezamknięty epizod image occlusion.
+Pod ekranami są dwa ryzyka dla całej aplikacji: dostęp do kolekcji (`CollectionManager`/`libanki`) to nośny kontrakt, który niesie praktycznie jedna osoba i którego fasada przecieka, a nowe multi-profile w warstwie plików kolekcji jest dopiero w budowie.
+Przeglądarka kart jest w połowie migracji do `:feature:browse`.
 
 Graf capability (krawędzie runtime ≥ 10 powiązań plik→plik, bez ujść foundations/engine; linia przerywana = krawędź pod prąd z foundations). Źródło: `evidence/3-structure.md` (jdeps), nie rysowany ręcznie:
 
@@ -159,7 +159,7 @@ Kwalifikacja: krytyczność high i co najmniej dwie niezależne rodziny buzz na 
 
 Każda strefa ma linię **„Dziś w kodzie”**: co z sygnału widać w obecnym kodzie, a co jest tylko w historii. Sprawdzone 2026-12-03 na `694a1ffaef` (kod aplikacji w forku się od tego czasu nie zmienił), a stan issues odczytany z `gh` tego samego dnia.
 
-1. **review: dwa ekrany nauki naraz, najwięcej bólu użytkowników.**
+1. **Sesja nauki (`review`): dwa ekrany nauki naraz, najwięcej bólu użytkowników.**
    - Krytyczność: high (rdzeń wartości, zapis odpowiedzi).
    - **Dziś w kodzie: potwierdzone.** Oba ekrany nauki działają obok siebie: stary `Reviewer.kt` (2237 linii) i nowy `ReviewerFragment.kt` (786 linii). Wybiera między nimi `Prefs.isNewStudyScreenEnabled`, domyślnie wyłączony (`Prefs.kt:462`), a rozgałęzia się na nim 12 plików (m.in. `IntentHandler.kt:201`, `Reviewer.kt:2174`, ekrany ustawień). Liczby bugów to dane z okna historii.
    - Zmiana W: 498 commitów, 9,2% zmian (`1-history.md:18`).
@@ -168,7 +168,7 @@ Każda strefa ma linię **„Dziś w kodzie”**: co z sygnału widać w obecnym
    - Wspólna przyczyna zmiany i tarcia to budowa nowego study screena. Bugi zgłaszają jednak użytkownicy, a nie git, więc to niezależny pomiar.
    - Pliki: `AnkiDroid/src/main/java/com/ichi2/anki/ui/windows/reviewer/ReviewerFragment.kt`, `AnkiDroid/src/main/java/com/ichi2/anki/ui/windows/reviewer/ReviewerViewModel.kt`, `AnkiDroid/src/main/java/com/ichi2/anki/Reviewer.kt` (2237 linii), `AnkiDroid/src/main/java/com/ichi2/anki/AbstractFlashcardViewer.kt`, `AnkiDroid/src/main/java/com/ichi2/anki/AnkiDroidJsAPI.kt`.
 
-2. **deck-picker: ekran-węzeł zrośnięty z sync, storage i importem.**
+2. **Ekran talii (`deck-picker`): ekran-węzeł zrośnięty z synchronizacją, plikami kolekcji i importem.**
    - Krytyczność: high (tworzenie i usuwanie talii, wejście do nauki).
    - **Dziś w kodzie: potwierdzone.** `DeckPicker.kt` ma 2692 linie i 230 importów. `Sync.kt` to dalej funkcje rozszerzające `DeckPicker`, a `DatabaseCheck.kt` też zna ten ekran. Seria fixów `restore …` to historia: czy problem z odtwarzaniem ekranu wciąż występuje, nie sprawdzałem w działającej aplikacji.
    - Zmiana W: `DeckPicker.kt` ma 178 zmian i 64 fixy (`1-history.md:47`).
@@ -177,7 +177,7 @@ Każda strefa ma linię **„Dziś w kodzie”**: co z sygnału widać w obecnym
    - 475 par re-fix na tym pliku to głównie koncentracja zmian w jednym pliku, więc liczą się tylko jako jedna seria.
    - Pliki: `AnkiDroid/src/main/java/com/ichi2/anki/DeckPicker.kt`, `AnkiDroid/src/main/java/com/ichi2/anki/deckpicker/DeckPickerViewModel.kt`, `AnkiDroid/src/main/java/com/ichi2/anki/Sync.kt`, `AnkiDroid/src/main/java/com/ichi2/anki/DatabaseCheck.kt`, `AnkiDroid/src/main/java/com/ichi2/anki/HomeScreenNavigation.kt`.
 
-3. **note-editor: niezamknięty epizod image occlusion i najstarsze otwarte bugi.**
+3. **Edytor notatek (`note-editor`): niezamknięty epizod image occlusion i najstarsze otwarte bugi.**
    - Krytyczność: high (tworzy notatki i media).
    - **Dziś w kodzie: potwierdzone, z jedną niewiadomą.** Edytor ma 2928 linii i 7 rozgałęzień `currentNotetypeIsImageOcclusion()`. UI image occlusion wycofane revertami z 2025-12-04 nie wróciło: od tamtej pory edytora dotknęły tylko 2 małe poprawki IO (`dd4ad5f8ad`, `6b08bc4d68`). #19678 i #19679 są dalej otwarte. Niewiadoma: czy to UI wróci, czy zastąpi je migracja do „New Anki Editor” (#21353, otwarte).
    - Zmiana W: 410 commitów, 7,1% zmian (`1-history.md:21`).
@@ -186,7 +186,7 @@ Każda strefa ma linię **„Dziś w kodzie”**: co z sygnału widać w obecnym
    - Uwaga W: 5 issues planistycznych, m.in. migracja do „New Anki Editor” (#21353) i przepisanie nagrywarki (#20570) (`2-discussion.md:73`).
    - Pliki: `AnkiDroid/src/main/java/com/ichi2/anki/NoteEditorFragment.kt` (2928 linii), `AnkiDroid/src/main/java/com/ichi2/anki/pages/ImageOcclusion.kt`, `AnkiDroid/src/main/java/com/ichi2/anki/dialogs/tags/TagsDialog.kt`, `AnkiDroid/src/main/java/com/ichi2/anki/servicelayer/NoteService.kt`.
 
-4. **engine: nośny kontrakt, który niesie jedna osoba, z przeciekającą fasadą.**
+4. **Dostęp do kolekcji (`engine`): nośny kontrakt, który niesie jedna osoba, z przeciekającą fasadą.**
    - Krytyczność: high (przez engine płyną wszystkie dane użytkownika).
    - **Dziś w kodzie: potwierdzone.** `CollectionManager` pojawia się w 187 plikach produkcyjnych (`git grep -l`). 11 plików poza `libanki` i `CollectionManager` importuje `net.ankiweb.rsdroid.Backend` wprost; jdeps liczy 23, bo widzi też użycia bez importu. Koncentracja autorstwa i revert `defaultsForAdding` to historia.
    - Zasięg W: `CollectionManager` ma 180 zależnych plików, `Collection` 155; zasięg przechodni obejmuje 44% kodu; 23 pliki w 12 capability omijają libanki (`3-structure.md:100`, `:165`).
@@ -195,7 +195,7 @@ Każda strefa ma linię **„Dziś w kodzie”**: co z sygnału widać w obecnym
    - Koncentracja autorstwa jest dodatkowym kontekstem, nie rodziną buzz: 73% wobec baseline 57%, druga osoba ma 4% (`4-people.md:118`).
    - Pliki: `anki-common/src/main/kotlin/com/ichi2/anki/CollectionManager.kt`, `libanki/src/main/java/com/ichi2/anki/libanki/Collection.kt`, `libanki/README.md`.
 
-5. **storage-profiles: nowe multi-profile pod całą aplikacją.**
+5. **Pliki kolekcji i profile (`storage-profiles`): nowe multi-profile pod całą aplikacją.**
    - Krytyczność: high (pliki kolekcji, backupy, uprawnienia; zależy od niej 15/15 capability).
    - **Dziś w kodzie: potwierdzone, ale ukryte przed użytkownikiem.** `ProfileManager` startuje przy każdym uruchomieniu aplikacji (`AnkiDroidApp.kt:152`), więc jego błąd dotyczy wszystkich. Ekran zmiany profilu jest domyślnie schowany (`Prefs.switchProfileEnabled`, `Prefs.kt:488`), więc większość użytkowników jeszcze go nie widzi.
    - Zmiana W (rising) i uwaga W (`docs/multiprofile/README.md` z 2026-05; etykieta `Multi Profile`: 20 PR + 17 issues) mają wspólną przyczynę, bo to nowy podsystem w budowie (reguła 4). Liczę je raz (`1-history.md:129`, `2-discussion.md:68`).
@@ -203,7 +203,7 @@ Każda strefa ma linię **„Dziś w kodzie”**: co z sygnału widać w obecnym
    - Fixy rosną z 19% (Q2) do 39% (Q4) (`1-history.md:182`). 45 issues `code-scan` to kampania skanowania, nie bugi (mechaniczne).
    - Pliki: `AnkiDroid/src/main/java/com/ichi2/anki/multiprofile/ProfileManager.kt`, `AnkiDroid/src/main/java/com/ichi2/anki/preferences/profiles/SwitchProfilesFragment.kt`, `anki-common/src/main/kotlin/com/ichi2/anki/startup/StartupGuards.kt`, `AnkiDroid/src/main/java/com/ichi2/anki/InitialActivity.kt`, `AnkiDroid/src/main/java/com/ichi2/utils/Permissions.kt`.
 
-6. **card-browser: w połowie migracji, z falą fixów w Q4.**
+6. **Przeglądarka kart (`card-browser`): w połowie migracji, z falą fixów w Q4.**
    - Krytyczność: high (masowe zmiany i usuwanie danych).
    - **Dziś w kodzie: potwierdzone.** Przeglądarka ma trzy miejsca naraz: osobny ekran `CardBrowser.kt` (widok dzielony na tablecie tylko za flagą deweloperską, `Prefs.kt:465`), zakładkę Browse na ekranie głównym (`HomeScreenNavigation.kt:183`) i 12 plików w `:feature:browse`. W zakładce Browse fragment nie dostaje powiadomień o zmianach, bo `ChangeManager` subskrybuje tylko `CardBrowser.kt:144`, a `DeckPicker.opExecuted` reaguje tylko na `studyQueues` (`DeckPicker.kt:2639`). ANR #19737 jest dalej otwarty.
    - Zmiana W i fixy W liczę jako jeden sygnał (wspólna kampania „nowe wyszukiwanie / zakładka Browse / `:feature:browse`”): 8,9% zmian, udział fixów 19% (Q2) → 45% (Q4) (`1-history.md:125`, `:162`, `:182`).
@@ -212,8 +212,8 @@ Każda strefa ma linię **„Dziś w kodzie”**: co z sygnału widać w obecnym
    - Pliki: `AnkiDroid/src/main/java/com/ichi2/anki/browser/CardBrowserFragment.kt` (2163 linie), `AnkiDroid/src/main/java/com/ichi2/anki/browser/CardBrowserViewModel.kt`, `AnkiDroid/src/main/java/com/ichi2/anki/CardBrowser.kt`, `feature/browse/src/main/java/com/ichi2/anki/browser/`.
 
 **Watch** (tuż pod progiem):
-- **sync** ma najwyższy udział fixów: 38,5%, w Q4 52% (logowanie, workery, metered) (`1-history.md:156`). Tarcie (p90 33 d) i zasięg (pętla z `DeckPicker`, 5 plików z bezpośrednim `Backend`) są średnie. Krytyczność high: konto AnkiWeb i dane poza urządzeniem.
-- **scheduling** ma Q4 46% fixów (custom study po process death), ale zasięg niski, bo logika żyje w Rust (`1-history.md:161`, `3-structure.md:107`).
+- **Synchronizacja z AnkiWeb** (`sync`) ma najwyższy udział fixów: 38,5%, w Q4 52% (logowanie, workery, metered) (`1-history.md:156`). Tarcie (p90 33 d) i zasięg (pętla z `DeckPicker`, 5 plików z bezpośrednim `Backend`) są średnie. Krytyczność high: konto AnkiWeb i dane poza urządzeniem.
+- **Planowanie powtórek** (`scheduling`) ma Q4 46% fixów (custom study po process death), ale zasięg niski, bo logika żyje w Rust (`1-history.md:161`, `3-structure.md:107`).
 
 **Wygląda gorąco, nie jest** (mechaniczne):
 - **Fala 2026Q4 (718 commitów/mies., 360 PR/mies.):** kampania jednego maintainera, w 91% `Assisted-by` (reguły 4 i 7). Etykiety trendu liczono z udziałów (`1-history.md:117`, `:266`).
@@ -234,15 +234,15 @@ Baseline: 113 osób w oknie, top-1 ma 57% commitów, 3 osoby pokrywają 80%, efe
 
 | Strefa | Zapytaj | Dlaczego (w stosunku do baseline) | Do przeczytania |
 | --- | --- | --- | --- |
-| review | **Brayan Oliveira** (nowy study screen, przyciski odpowiedzi, previewery); **David Allison** (legacy `Reviewer`, TTS, whiteboard, congrats) | para: 32% i 48%, Brayan ×3 swojego udziału w zespole | PR #23317 |
-| deck-picker | **David Allison** (`DeckPickerViewModel`, auto-sync, błędy startu); **Ashish Yadav** (crash → komunikat, dialogi storage); Shaan Narendran (bottom nav) | 55% (baseline), 15% | seria `fix(deck-picker)` z Q4 |
-| note-editor | **David Allison** (tagi, IO, `NoteEditorFragment`); **Ashish Yadav** (media, nagrywanie, wyścigi przy zapisie) | 60% (baseline), 16% | seria `fix(note-editor)` 2026-11-21, PR #19680 (revert IO) |
-| engine | **David Allison** (praktycznie jedyny autor); Arthur Milchior (typowany `Deck`); w recenzjach Ashish Yadav i Brayan Oliveira | **73%, ponad baseline**, druga osoba ma 4% | `libanki/README.md` |
-| storage-profiles | **Ashish Yadav** (multi-profile, przełączanie, MetaDB per profil); **David Allison** (start, decyzja o storage); Song Eric Yu Li (uprawnienie powiadomień) | para: 30% i 48% | PR #22872, PR #22759, `docs/multiprofile/README.md` |
-| card-browser | **David Allison** (wyszukiwanie, `:feature:browse`); Ashish Yadav (search view, process death); lukstbit (find & replace; ostatni commit 2026-10-05) | **72%, ponad baseline** | seria `fix(browser)` 2026-11-25 |
-| *watch* sync | David Allison (worker, metered); Brayan Oliveira (logowanie) | 56% (baseline) | PR #22273 |
+| Sesja nauki (`review`) | **Brayan Oliveira** (nowy study screen, przyciski odpowiedzi, previewery); **David Allison** (legacy `Reviewer`, TTS, whiteboard, congrats) | para: 32% i 48%, Brayan ×3 swojego udziału w zespole | PR #23317 |
+| Ekran talii (`deck-picker`) | **David Allison** (`DeckPickerViewModel`, auto-sync, błędy startu); **Ashish Yadav** (crash → komunikat, dialogi storage) | 55% (baseline), 15% | seria `fix(deck-picker)` z Q4 |
+| Edytor notatek (`note-editor`) | **David Allison** (tagi, IO, `NoteEditorFragment`); **Ashish Yadav** (media, nagrywanie, wyścigi przy zapisie) | 60% (baseline), 16% | seria `fix(note-editor)` 2026-11-21, PR #19680 (revert IO) |
+| Dostęp do kolekcji (`engine`) | **David Allison** (praktycznie jedyny autor); **Ashish Yadav** (główny recenzent engine; zdublowane subskrypcje `ChangeManager`) | **73%, ponad baseline**, druga osoba ma 4% | `libanki/README.md` |
+| Pliki kolekcji i profile (`storage-profiles`) | **Ashish Yadav** (multi-profile, przełączanie, MetaDB per profil); **David Allison** (start, decyzja o storage) | para: 30% i 48% | PR #22872, PR #22759, `docs/multiprofile/README.md` |
+| Przeglądarka kart (`card-browser`) | **David Allison** (wyszukiwanie, `:feature:browse`); **Ashish Yadav** (search view, process death) | **72%, ponad baseline** | seria `fix(browser)` 2026-11-25 |
+| *watch* Synchronizacja z AnkiWeb (`sync`) | David Allison (worker, metered); Brayan Oliveira (logowanie) | 56% (baseline) | PR #22273 |
 
-Wszystkie numery PR pochodzą z `4-people.md:166-185`.
+Wszystkie numery PR pochodzą z `4-people.md:166-185`. Osoby od węższych tematów (bottom nav, find & replace, typowany `Deck`, uprawnienia powiadomień) są w pełnej tabeli `4-people.md:38-106`.
 
 ## Pierwszy dzień
 
