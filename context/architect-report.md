@@ -1,5 +1,14 @@
 # Raport architektoniczny: moduł 4 (10xArchitect)
 
+**Repozytorium:** https://github.com/Zikuszymek/Anki-Android/tree/10xdevs-m4 (fork AnkiDroid, gałąź `10xdevs-m4`, artefakty w katalogu `context/`).
+
+| Lekcja | Artefakt |
+|---|---|
+| L2 Mapa projektu | [`context/map/repo-map.md`](https://github.com/Zikuszymek/Anki-Android/blob/10xdevs-m4/context/map/repo-map.md), ręczne [artefakt 1](https://github.com/Zikuszymek/Anki-Android/blob/10xdevs-m4/context/map/artifact-1-territory.md) i [artefakt 2](https://github.com/Zikuszymek/Anki-Android/blob/10xdevs-m4/context/map/artifact-2-structure.md) |
+| L3 Analiza ficzera | [`context/changes/note-save-flow/research.md`](https://github.com/Zikuszymek/Anki-Android/blob/10xdevs-m4/context/changes/note-save-flow/research.md) |
+| L4 Plan refaktoryzacji | [`context/changes/refactor-opportunities/plan.md`](https://github.com/Zikuszymek/Anki-Android/blob/10xdevs-m4/context/changes/refactor-opportunities/plan.md), kandydaci w [`research.md`](https://github.com/Zikuszymek/Anki-Android/blob/10xdevs-m4/context/changes/refactor-opportunities/research.md) |
+| L5 Domena wg DDD | [`context/domain/`](https://github.com/Zikuszymek/Anki-Android/tree/10xdevs-m4/context/domain) (`01`–`03` i `glossary.md`) |
+
 Liczby pochodzą z artefaktów; **[I]** to wniosek niesprawdzony w działającej aplikacji. Plany z L4 i L5 nie są wdrożone.
 
 ## 1. Opisane projekty
